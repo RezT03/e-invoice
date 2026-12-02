@@ -60,8 +60,10 @@
 
 		<h3 style="margin-bottom: 0.35rem;">Data Invoice Gabungan</h3>
 		<p style="color: var(--text-muted); font-size: 0.82rem; margin-bottom: 0.85rem;">
-			Judul setiap invoice sumber (nomor invoice) otomatis menjadi nama grup. Invoice sumber
-			akan masuk ke arsip dan tidak dihitung lagi dalam total/statistik.
+			Nama setiap invoice sumber (nama penerima) otomatis menjadi nama grup. Nama penerima
+			invoice gabungan dikosongkan secara default agar Anda dapat menentukannya di sini atau
+			melalui menu Edit Invoice nanti. Invoice sumber akan masuk ke arsip dan tidak dihitung
+			lagi dalam total/statistik.
 		</p>
 
 		<div style="display: grid; gap: 0.75rem;">
@@ -76,6 +78,21 @@
 					required
 					style="width: 100%;"
 				/>
+			</div>
+			<div>
+				<label for="mergeRecipientName" style="display: block; font-size: 0.82rem; font-weight: 600; margin-bottom: 0.25rem;">Nama Penerima Invoice Gabungan (opsional)</label>
+				<input
+					type="text"
+					id="mergeRecipientName"
+					name="recipient_name"
+					value="<%= typeof recipientName !== 'undefined' ? recipientName : '' %>"
+					maxlength="255"
+					placeholder="Kosongkan jika ingin diisi nanti"
+					style="width: 100%;"
+				/>
+				<p style="color: var(--text-muted); font-size: 0.76rem; margin: 0.25rem 0 0;">
+					Default kosong. Nama grup tetap diambil dari nama penerima masing-masing invoice sumber.
+				</p>
 			</div>
 			<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
 				<div>

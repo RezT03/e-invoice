@@ -49,9 +49,11 @@ exports.checkInvoice = async (req, res) => {
              c.logo_path,
              c.bank_account_name, 
              c.bank_account_number, 
-             c.bank_name
+             c.bank_name,
+             m.invoice_number AS merged_into_number
       FROM invoices i 
       JOIN companies c ON i.company_id = c.id
+      LEFT JOIN invoices m ON m.id = i.merged_into_id
       WHERE i.invoice_number = ? AND i.recipient_phone = ?
     `,
 			[invoice_number, recipient_phone],
@@ -117,10 +119,12 @@ exports.viewSharedInvoice = async (req, res) => {
              c.logo_path,
              c.bank_account_name, 
              c.bank_account_number, 
-             c.bank_name
+             c.bank_name,
+             m.invoice_number AS merged_into_number
       FROM invoice_shares s
       JOIN invoices i ON s.invoice_id = i.id
       JOIN companies c ON i.company_id = c.id
+      LEFT JOIN invoices m ON m.id = i.merged_into_id
       WHERE s.share_token = ? AND (s.expires_at IS NULL OR s.expires_at > NOW())
     `,
 			[shareToken],

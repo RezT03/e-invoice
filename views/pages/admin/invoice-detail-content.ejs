@@ -83,6 +83,11 @@ const _payUrl = '/admin/payments/create?invoice_id=' + encodeURIComponent(invoic
 		<% mergedSources.forEach((source, index) => { %>
 			<a href="/admin/invoice/<%= source.id %>" style="color: var(--primary); font-weight: 600;"><%= source.invoice_number %></a><%= index < mergedSources.length - 1 ? ', ' : '.' %>
 		<% }) %>
+		<% if (!invoice.recipient_name) { %>
+		<div style="margin-top: 0.35rem;">
+			Nama penerima invoice gabungan masih kosong. Lengkapi melalui tombol <strong>Edit Invoice</strong>.
+		</div>
+		<% } %>
 	</div>
 	<% } %>
 

@@ -660,6 +660,7 @@ exports.showMergeForm = async (req, res) => {
 			total,
 			suggestedNumber: await generateMergedInvoiceNumber(),
 			today: new Date().toISOString().slice(0, 10),
+			recipientName: "",
 			error: null,
 		})
 	} catch (error) {
@@ -677,6 +678,9 @@ exports.mergeInvoices = async (req, res) => {
 		const validationError = validateMergeCandidates(rows, ids)
 
 		const requestedNumber = String(req.body.invoice_number || "").trim().slice(0, 100)
+		const requestedRecipientName = String(req.body.recipient_name || "")
+			.trim()
+			.slice(0, 255)
 		const invoiceDate = String(req.body.invoice_date || "").trim() || new Date().toISOString().slice(0, 10)
 		const requestedDueDate = String(req.body.due_date || "").trim()
 		const dueDate = requestedDueDate || null
@@ -691,6 +695,7 @@ exports.mergeInvoices = async (req, res) => {
 				total,
 				suggestedNumber: requestedNumber || (await generateMergedInvoiceNumber()),
 				today: invoiceDate,
+				recipientName: requestedRecipientName,
 				error: message,
 			})
 		}
@@ -737,7 +742,7 @@ exports.mergeInvoices = async (req, res) => {
 
 			mergedItems.push({
 				is_group: true,
-				group_name: source.invoice_number,
+				group_name: source.recipient_name || "Tanpa Nama",
 				source_invoice_id: source.id,
 				items: groupItems,
 			})
@@ -759,7 +764,7 @@ exports.mergeInvoices = async (req, res) => {
 				requestedNumber,
 				base.company_id,
 				base.customer_id || null,
-				base.recipient_name,
+				requestedRecipientName,
 				base.recipient_phone,
 				base.recipient_npwp || null,
 				base.recipient_address || null,

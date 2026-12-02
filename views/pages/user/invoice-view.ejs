@@ -393,6 +393,62 @@
 				font-size: 0.88rem;
 			}
 
+			.merge-warning {
+				display: flex;
+				justify-content: space-between;
+				align-items: flex-start;
+				gap: 1rem;
+				margin-bottom: 1.25rem;
+				padding: 1rem 1.15rem;
+				background: #fffbeb;
+				border: 1px solid #fcd34d;
+				border-left: 4px solid #d97706;
+				border-radius: 8px;
+				color: #92400e;
+			}
+
+			.merge-warning-body {
+				flex: 1;
+				min-width: 0;
+			}
+
+			.merge-warning-body strong {
+				display: block;
+				font-size: 0.95rem;
+				margin-bottom: 0.25rem;
+			}
+
+			.merge-warning-body p {
+				margin: 0;
+				font-size: 0.87rem;
+				line-height: 1.5;
+				color: #92400e;
+			}
+
+			.merge-warning-dismiss {
+				display: flex;
+				align-items: flex-start;
+				gap: 0.45rem;
+				font-size: 0.78rem;
+				line-height: 1.4;
+				cursor: pointer;
+				white-space: nowrap;
+			}
+
+			.merge-warning-dismiss input {
+				margin-top: 0.15rem;
+				cursor: pointer;
+			}
+
+			@media (max-width: 768px) {
+				.merge-warning {
+					flex-direction: column;
+				}
+				.merge-warning-dismiss {
+					white-space: normal;
+				}
+			}
+
 			@media (max-width: 768px) {
 				.tracking-summary { grid-template-columns: 1fr; }
 				.payment-tracking { padding: 1rem; }
@@ -453,6 +509,22 @@
 
 		<div class="container">
 			<div class="invoice-box">
+				<% if (invoice.merged_into_id) { %>
+				<div class="merge-warning" id="mergedInvoiceWarning">
+					<div class="merge-warning-body">
+						<strong><i class="fa-solid fa-circle-exclamation"></i> Invoice telah digabungkan</strong>
+						<p>
+							Invoice ini telah digabungkan dengan beberapa invoice lainnya<% if (invoice.merged_into_number) { %> ke dalam invoice <strong><%= invoice.merged_into_number %></strong><% } %>.
+							Invoice lama tetap ditampilkan sebagai referensi, namun nilai dan statusnya tidak lagi dihitung.
+						</p>
+					</div>
+					<label class="merge-warning-dismiss">
+						<input type="checkbox" id="hideMergedWarning" />
+						<span>Jangan tampilkan pesan ini lagi</span>
+					</label>
+				</div>
+				<% } %>
+
 				<!-- Header Invoice -->
 				<div class="invoice-header">
 					<div class="company-info">
@@ -695,6 +767,34 @@
 			const recipientPhone = header.dataset.recipientPhone
 			const shareToken = header.dataset.shareToken
 			const isAdmin = header.dataset.isAdmin === "true"
+
+			// Peringatan invoice lama yang sudah digabung. Pilihan "jangan tampilkan
+			// lagi" disimpan per invoice di browser pengunjung.
+			const mergedWarning = document.getElementById("mergedInvoiceWarning")
+			const hideMergedWarning = document.getElementById("hideMergedWarning")
+			if (mergedWarning && hideMergedWarning) {
+				const warningKey = `merged-invoice-warning-hidden:${invoiceId}`
+				let warningHidden = false
+				try {
+					warningHidden =
+						window.localStorage.getItem(warningKey) === "1"
+				} catch (error) {
+					warningHidden = false
+				}
+				if (warningHidden) mergedWarning.style.display = "none"
+
+				hideMergedWarning.addEventListener("change", () => {
+					try {
+						if (hideMergedWarning.checked) {
+							window.localStorage.setItem(warningKey, "1")
+						} else {
+							window.localStorage.removeItem(warningKey)
+						}
+					} catch (error) {
+						// localStorage bisa diblokir; abaikan agar invoice tetap tampil.
+					}
+				})
+			}
 
 			if (document.getElementById("templateSelect")) {
 				document.getElementById("templateSelect").addEventListener("change", function (e) {
