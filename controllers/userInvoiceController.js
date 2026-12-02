@@ -9,6 +9,25 @@ const {
 	getAccountsByCompany,
 	attachPdfOptions,
 } = require("../utils/companyBankAccounts")
+const { getInvoicePayments } = require("./paymentController")
+
+// Data tracking pembayaran untuk halaman share/check. Hanya dimuat bila opsi
+// show_payment_tracking aktif pada invoice.
+async function getPaymentTrackingForView(invoice) {
+	if (!invoice || Number(invoice.show_payment_tracking) !== 1) {
+		return { payments: [], totalPaid: 0, remaining: 0 }
+	}
+	try {
+		const { payments, totalPaid } = await getInvoicePayments(invoice.id)
+		const totalAmount = Number(invoice.total_amount) || 0
+		const remaining =
+			invoice.status === "paid" ? 0 : Math.max(0, totalAmount - totalPaid)
+		return { payments, totalPaid, remaining }
+	} catch (error) {
+		console.error("Gagal memuat tracking pembayaran:", error.message)
+		return { payments: [], totalPaid: 0, remaining: 0 }
+	}
+}
 
 // HALAMAN CEK INVOICE (user check invoice form)
 exports.showCheckInvoice = (req, res) => {
@@ -72,6 +91,7 @@ exports.checkInvoice = async (req, res) => {
 			verified: true,
 			shareToken: null,
 			bankAccounts: await getAccountsByCompany(invoice.company_id),
+			...(await getPaymentTrackingForView(invoice)),
 		})
 	} catch (error) {
 		console.error("Check invoice error:", error)
@@ -139,6 +159,7 @@ exports.viewSharedInvoice = async (req, res) => {
 			verified: true,
 			shareToken,
 			bankAccounts: await getAccountsByCompany(invoice.company_id),
+			...(await getPaymentTrackingForView(invoice)),
 		})
 	} catch (error) {
 		console.error("View shared invoice error:", error)

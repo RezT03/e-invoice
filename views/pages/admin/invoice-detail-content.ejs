@@ -63,6 +63,29 @@ const _payUrl = '/admin/payments/create?invoice_id=' + encodeURIComponent(invoic
 		</div>
 	</div>
 
+	<% if (invoice.merged_into_id) { %>
+	<div style="border-left: 4px solid #d97706; background: #fffbeb; color: #92400e; padding: 0.85rem 1rem; border-radius: 8px; margin-bottom: 1rem; font-size: 0.88rem;">
+		<strong><i class="fa-solid fa-box-archive"></i> Invoice ini sudah diarsipkan.</strong>
+		Invoice telah digabung ke
+		<% if (typeof mergedTarget !== 'undefined' && mergedTarget) { %>
+			<a href="/admin/invoice/<%= mergedTarget.id %>" style="color: #92400e; font-weight: 700;"><%= mergedTarget.invoice_number %></a>.
+		<% } else { %>
+			invoice gabungan.
+		<% } %>
+		Nilai dan statusnya tidak dihitung dalam statistik.
+	</div>
+	<% } %>
+
+	<% if (typeof mergedSources !== 'undefined' && mergedSources && mergedSources.length) { %>
+	<div style="border-left: 4px solid var(--primary); background: var(--primary-light); color: var(--primary); padding: 0.85rem 1rem; border-radius: 8px; margin-bottom: 1rem; font-size: 0.88rem;">
+		<strong><i class="fa-solid fa-object-group"></i> Invoice gabungan</strong>
+		dari <%= mergedSources.length %> invoice sumber:
+		<% mergedSources.forEach((source, index) => { %>
+			<a href="/admin/invoice/<%= source.id %>" style="color: var(--primary); font-weight: 600;"><%= source.invoice_number %></a><%= index < mergedSources.length - 1 ? ', ' : '.' %>
+		<% }) %>
+	</div>
+	<% } %>
+
 	<div class="detail-container">
 		<!-- Main Content -->
 		<div>
@@ -479,6 +502,10 @@ const _payUrl = '/admin/payments/create?invoice_id=' + encodeURIComponent(invoic
 					<div class="detail-row">
 						<div class="detail-label" style="flex: 1;">Tampilkan keterangan LUNAS</div>
 						<input type="checkbox" id="pdfShowPaidNotice" <%= Number(invoice.pdf_show_paid_notice) === 1 ? 'checked' : '' %> />
+					</div>
+					<div class="detail-row">
+						<div class="detail-label" style="flex: 1;">Tampilkan tracking pembayaran (share link &amp; PDF)</div>
+						<input type="checkbox" id="showPaymentTracking" <%= Number(invoice.show_payment_tracking) === 1 ? 'checked' : '' %> />
 					</div>
 					<div style="display: flex; align-items: center; gap: 0.6rem; margin-top: 0.75rem;">
 						<button type="button" class="btn btn-small" id="savePdfOptions">Simpan Opsi PDF</button>

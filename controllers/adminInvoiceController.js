@@ -2,7 +2,10 @@ const db = require("../db/connection")
 const { v4: uuidv4 } = require("uuid")
 const generatePDF = require("../utils/pdfGenerator")
 const { getBaseUrl } = require("../utils/appUrl")
-const { getInvoicePayments } = require("./paymentController")
+const {
+	getInvoicePayments,
+	syncInvoicePaymentStatus,
+} = require("./paymentController")
 const { generateShareToken } = require("../utils/shareToken")
 const {
 	getDocumentFilename,
@@ -100,7 +103,7 @@ exports.getDashboard = async (req, res) => {
 		// Urutan dokumen - default: berdasarkan tanggal invoice (bukan created_at)
 		const { sort, orderBy } = resolveSort(req.query.sort)
 
-		// Statistik invoice
+		// Statistik invoice (invoice arsip/hasil merge tidak dihitung)
 		const [stats] = await db.execute(`
       SELECT 
         COUNT(*) as total_invoices,
@@ -111,13 +114,15 @@ exports.getDashboard = async (req, res) => {
         SUM(CASE WHEN document_type = 'quotation' THEN COALESCE(total_amount, 0) ELSE 0 END) as total_value_quotation,
         SUM(COALESCE(total_amount, 0)) as total_value
       FROM invoices
+      WHERE merged_into_id IS NULL
     `)
 
-		// Recent invoices
+		// Recent invoices (tanpa arsip)
 		const [recentInvoices] = await db.execute(`
       SELECT i.id, i.invoice_number, i.recipient_name, i.status, i.document_type, i.total_amount, i.invoice_date, c.name as company_name
       FROM invoices i
       JOIN companies c ON i.company_id = c.id
+      WHERE i.merged_into_id IS NULL
       ORDER BY ${orderBy}
       LIMIT 10
     `)
@@ -348,12 +353,37 @@ exports.viewInvoiceAdmin = async (req, res) => {
 		const remaining =
 			invoice.status === "paid" ? 0 : Math.max(0, totalAmount - totalPaid)
 
+		// Informasi merge: invoice sumber yang diarsipkan atau invoice gabungan.
+		let mergedSources = []
+		let mergedTarget = null
+		try {
+			if (invoice.merged_into_id) {
+				const [targetRows] = await db.execute(
+					"SELECT id, invoice_number FROM invoices WHERE id = ?",
+					[invoice.merged_into_id],
+				)
+				mergedTarget = targetRows[0] || null
+			} else {
+				const [sourceRows] = await db.execute(
+					`SELECT id, invoice_number, total_amount
+					 FROM invoices WHERE merged_into_id = ?
+					 ORDER BY invoice_date ASC, invoice_number ASC`,
+					[uuid],
+				)
+				mergedSources = sourceRows
+			}
+		} catch (err) {
+			console.error("Gagal memuat informasi merge:", err.message)
+		}
+
 		res.render("pages/admin/invoice-detail", {
 			invoice,
 			isAdmin: true,
 			payments,
 			totalPaid,
 			remaining,
+			mergedSources,
+			mergedTarget,
 			bankAccounts: await getAccountsByCompany(invoice.company_id),
 			selectedAccountIds:
 				Number(invoice.pdf_show_bank) === 1
@@ -427,6 +457,8 @@ exports.getInvoiceHistory = async (req, res) => {
 		const date = req.query.date || ""
 		const status = req.query.status || ""
 		const document_type = req.query.document_type || ""
+		// Arsip: "" = dokumen aktif, "1" = hanya arsip, "all" = keduanya
+		const archived = req.query.archived || ""
 
 		// Urutan dokumen - default: berdasarkan tanggal invoice (bukan created_at)
 		const { sort, orderBy } = resolveSort(req.query.sort)
@@ -434,6 +466,12 @@ exports.getInvoiceHistory = async (req, res) => {
 		// Build WHERE clause dynamically
 		let whereClause = "WHERE 1=1"
 		const params = []
+
+		if (archived === "1") {
+			whereClause += " AND i.merged_into_id IS NOT NULL"
+		} else if (archived !== "all") {
+			whereClause += " AND i.merged_into_id IS NULL"
+		}
 
 		if (search) {
 			whereClause += " AND (i.invoice_number LIKE ? OR i.recipient_name LIKE ?)"
@@ -458,9 +496,13 @@ exports.getInvoiceHistory = async (req, res) => {
 		// Get filtered invoices with pagination
 		const [rows] = await db.query(
 			`
-      SELECT i.id, i.invoice_number, i.recipient_name, i.invoice_date, i.status, i.document_type, i.total_amount, c.name AS company_name
+      SELECT i.id, i.invoice_number, i.recipient_name, i.invoice_date, i.status, i.document_type, i.total_amount,
+             i.merged_into_id, i.archived_at, c.name AS company_name,
+             m.invoice_number AS merged_into_number,
+             (SELECT COUNT(*) FROM invoices cm WHERE cm.merged_into_id = i.id) AS merged_count
       FROM invoices i 
       JOIN companies c ON i.company_id = c.id 
+      LEFT JOIN invoices m ON m.id = i.merged_into_id
       ${whereClause}
       ORDER BY ${orderBy}
       LIMIT ? OFFSET ?
@@ -486,9 +528,286 @@ exports.getInvoiceHistory = async (req, res) => {
 			status,
 			document_type,
 			sort,
+			archived,
 		})
 	} catch (error) {
 		console.error("History error:", error)
+		res.status(500).send("Terjadi kesalahan: " + error.message)
+	}
+}
+
+// ===================== MERGE INVOICE =====================
+
+// Ubah input ids (array atau string dipisah koma) menjadi daftar unik.
+function parseIdList(value) {
+	const raw = Array.isArray(value) ? value.join(",") : String(value || "")
+	return [
+		...new Set(
+			raw
+				.split(",")
+				.map((id) => id.trim())
+				.filter(Boolean),
+		),
+	].slice(0, 50)
+}
+
+function parseInvoiceItems(raw) {
+	if (Array.isArray(raw)) return raw
+	if (typeof raw === "string") {
+		try {
+			const parsed = JSON.parse(raw)
+			return Array.isArray(parsed) ? parsed : []
+		} catch (err) {
+			return []
+		}
+	}
+	return []
+}
+
+// Ratakan item (termasuk group) menjadi baris item biasa untuk invoice gabungan.
+function flattenItemsForMerge(items) {
+	const rows = []
+	for (const item of items || []) {
+		if (!item) continue
+		if (item.is_group) {
+			for (const sub of item.items || []) {
+				if (!sub) continue
+				rows.push({
+					description: sub.description || sub.name || "",
+					unit: sub.unit || "",
+					quantity: Number(sub.quantity || sub.qty || 0) || 0,
+					price: Number(sub.price || sub.unit_price || 0) || 0,
+				})
+			}
+		} else {
+			rows.push({
+				description: item.description || item.name || "",
+				unit: item.unit || "",
+				quantity: Number(item.quantity || item.qty || 0) || 0,
+				price: Number(item.price || item.unit_price || 0) || 0,
+			})
+		}
+	}
+	return rows
+}
+
+async function generateMergedInvoiceNumber() {
+	const now = new Date()
+	const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(
+		now.getDate(),
+	).padStart(2, "0")}`
+	for (let attempt = 0; attempt < 10; attempt++) {
+		const suffix = Math.floor(1000 + Math.random() * 9000)
+		const number = `INV-GAB-${stamp}-${suffix}`
+		const [rows] = await db.execute(
+			"SELECT 1 FROM invoices WHERE invoice_number = ? LIMIT 1",
+			[number],
+		)
+		if (!rows.length) return number
+	}
+	return `INV-GAB-${stamp}-${Date.now()}`
+}
+
+async function loadMergeCandidates(ids) {
+	if (ids.length < 2) return []
+	const placeholders = ids.map(() => "?").join(",")
+	const [rows] = await db.execute(
+		`SELECT i.id, i.invoice_number, i.recipient_name, i.recipient_phone,
+		        i.recipient_npwp, i.recipient_address, i.company_id, i.customer_id,
+		        i.total_amount, i.invoice_date, i.due_date, i.document_type,
+		        i.items, i.merged_into_id, c.name AS company_name
+		 FROM invoices i
+		 JOIN companies c ON i.company_id = c.id
+		 WHERE i.id IN (${placeholders})
+		 ORDER BY i.invoice_date ASC, i.invoice_number ASC`,
+		ids,
+	)
+	return rows
+}
+
+function validateMergeCandidates(rows, ids) {
+	if (ids.length < 2) {
+		return "Pilih minimal 2 invoice untuk digabungkan."
+	}
+	if (rows.length !== ids.length) {
+		return "Ada invoice yang tidak ditemukan."
+	}
+	if (rows.some((row) => (row.document_type || "invoice") !== "invoice")) {
+		return "Hanya invoice yang bisa digabungkan (penawaran tidak termasuk)."
+	}
+	if (rows.some((row) => row.merged_into_id)) {
+		return "Sebagian invoice sudah menjadi arsip hasil merge."
+	}
+	if (new Set(rows.map((row) => String(row.company_id))).size > 1) {
+		return "Invoice yang digabungkan harus berasal dari perusahaan yang sama."
+	}
+	return null
+}
+
+// FORM MERGE: pilih beberapa invoice lalu tentukan nomor invoice gabungan.
+exports.showMergeForm = async (req, res) => {
+	try {
+		const ids = parseIdList(req.query.ids)
+		const rows = await loadMergeCandidates(ids)
+		const error = validateMergeCandidates(rows, ids)
+		if (error) {
+			return res.status(400).render("pages/error", { message: error })
+		}
+
+		const total = rows.reduce((sum, row) => sum + (Number(row.total_amount) || 0), 0)
+		res.render("pages/admin/invoice-merge", {
+			invoices: rows,
+			total,
+			suggestedNumber: await generateMergedInvoiceNumber(),
+			today: new Date().toISOString().slice(0, 10),
+			error: null,
+		})
+	} catch (error) {
+		console.error("Show merge form error:", error)
+		res.status(500).send("Terjadi kesalahan: " + error.message)
+	}
+}
+
+// PROSES MERGE: buat invoice gabungan, arsipkan invoice sumber, pindahkan pembayaran.
+exports.mergeInvoices = async (req, res) => {
+	let connection
+	try {
+		const ids = parseIdList(req.body.invoice_ids)
+		const rows = await loadMergeCandidates(ids)
+		const validationError = validateMergeCandidates(rows, ids)
+
+		const requestedNumber = String(req.body.invoice_number || "").trim().slice(0, 100)
+		const invoiceDate = String(req.body.invoice_date || "").trim() || new Date().toISOString().slice(0, 10)
+		const requestedDueDate = String(req.body.due_date || "").trim()
+		const dueDate = requestedDueDate || null
+
+		async function renderWithError(message) {
+			const total = rows.reduce(
+				(sum, row) => sum + (Number(row.total_amount) || 0),
+				0,
+			)
+			return res.status(400).render("pages/admin/invoice-merge", {
+				invoices: rows,
+				total,
+				suggestedNumber: requestedNumber || (await generateMergedInvoiceNumber()),
+				today: invoiceDate,
+				error: message,
+			})
+		}
+
+		if (validationError) return renderWithError(validationError)
+		if (!requestedNumber) return renderWithError("Nomor invoice gabungan wajib diisi.")
+
+		const [duplicate] = await db.execute(
+			"SELECT 1 FROM invoices WHERE invoice_number = ? LIMIT 1",
+			[requestedNumber],
+		)
+		if (duplicate.length) {
+			return renderWithError("Nomor invoice gabungan sudah dipakai.")
+		}
+
+		const base = rows[0]
+		const mergedItems = []
+		let totalAmount = 0
+
+		for (const source of rows) {
+			const sourceTotal = Number(source.total_amount) || 0
+			totalAmount += sourceTotal
+
+			const groupItems = flattenItemsForMerge(
+				parseInvoiceItems(source.items || source.items_json),
+			)
+
+			// Samakan subtotal grup dengan total invoice sumber. Selisih dari
+			// diskon/pajak dimasukkan sebagai baris penyesuaian agar nilai total
+			// invoice gabungan tetap akurat.
+			const rowsSubtotal = groupItems.reduce(
+				(sum, item) => sum + item.quantity * item.price,
+				0,
+			)
+			const adjustment = Math.round((sourceTotal - rowsSubtotal) * 100) / 100
+			if (Math.abs(adjustment) >= 0.01) {
+				groupItems.push({
+					description: `Penyesuaian diskon/pajak (${source.invoice_number})`,
+					unit: "",
+					quantity: 1,
+					price: adjustment,
+				})
+			}
+
+			mergedItems.push({
+				is_group: true,
+				group_name: source.invoice_number,
+				source_invoice_id: source.id,
+				items: groupItems,
+			})
+		}
+
+		connection = await db.getConnection()
+		await connection.beginTransaction()
+
+		const mergedId = uuidv4()
+		await connection.execute(
+			`INSERT INTO invoices
+			 (id, invoice_number, company_id, customer_id, recipient_name,
+			  recipient_phone, recipient_npwp, recipient_address, invoice_date,
+			  due_date, items, taxes, discount_type, discount_value,
+			  total_amount, status, document_type)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', 'none', 0, ?, 'issued', 'invoice')`,
+			[
+				mergedId,
+				requestedNumber,
+				base.company_id,
+				base.customer_id || null,
+				base.recipient_name,
+				base.recipient_phone,
+				base.recipient_npwp || null,
+				base.recipient_address || null,
+				invoiceDate,
+				dueDate,
+				JSON.stringify(mergedItems),
+				totalAmount,
+			],
+		)
+
+		const placeholders = ids.map(() => "?").join(",")
+		const [archiveResult] = await connection.execute(
+			`UPDATE invoices
+			 SET merged_into_id = ?, archived_at = NOW()
+			 WHERE id IN (${placeholders}) AND merged_into_id IS NULL`,
+			[mergedId, ...ids],
+		)
+		if (archiveResult.affectedRows !== ids.length) {
+			throw new Error("Sebagian invoice sudah berubah. Silakan ulangi proses merge.")
+		}
+
+		// Pembayaran ikut pindah ke invoice gabungan agar tracking tetap utuh.
+		try {
+			await connection.execute(
+				`UPDATE payments SET invoice_id = ?
+				 WHERE invoice_id IN (${placeholders})`,
+				[mergedId, ...ids],
+			)
+		} catch (err) {
+			if (err.code !== "ER_NO_SUCH_TABLE") throw err
+		}
+
+		await connection.commit()
+		connection.release()
+		connection = null
+
+		await syncInvoicePaymentStatus(mergedId)
+		res.redirect(`/admin/invoice/${mergedId}`)
+	} catch (error) {
+		if (connection) {
+			try {
+				await connection.rollback()
+			} catch (rollbackError) {
+				console.error("Merge rollback error:", rollbackError.message)
+			}
+			connection.release()
+		}
+		console.error("Merge invoices error:", error)
 		res.status(500).send("Terjadi kesalahan: " + error.message)
 	}
 }
@@ -596,6 +915,31 @@ exports.updateStatus = async (req, res) => {
 exports.deleteInvoice = async (req, res) => {
 	try {
 		const { uuid } = req.params
+
+		// Jika invoice gabungan dihapus, kembalikan invoice sumber dari arsip.
+		// Pembayaran yang tadinya dipindahkan dikembalikan ke invoice sumber pertama
+		// agar tidak menjadi data yatim.
+		const [sources] = await db.execute(
+			`SELECT id FROM invoices WHERE merged_into_id = ?
+			 ORDER BY invoice_date ASC, invoice_number ASC`,
+			[uuid],
+		)
+		if (sources.length) {
+			try {
+				await db.execute("UPDATE payments SET invoice_id = ? WHERE invoice_id = ?", [
+					sources[0].id,
+					uuid,
+				])
+			} catch (err) {
+				if (err.code !== "ER_NO_SUCH_TABLE") throw err
+			}
+			await db.execute(
+				`UPDATE invoices
+				 SET merged_into_id = NULL, archived_at = NULL
+				 WHERE merged_into_id = ?`,
+				[uuid],
+			)
+		}
 		await db.execute("DELETE FROM invoices WHERE id=?", [uuid])
 		res.json({ success: true })
 	} catch (error) {
@@ -883,15 +1227,23 @@ exports.savePdfOptions = async (req, res) => {
 			value === true || value === "true" || Number(value) === 1
 		const showBank = isTrue(req.body.show_bank)
 		const showPaidNotice = isTrue(req.body.show_paid_notice)
+		const showPaymentTracking = isTrue(req.body.show_payment_tracking)
 		const requestedIds = parseSelectedIds(req.body.account_ids)
 		const selected = await getAccountsByIds(invoice.company_id, requestedIds)
 		const safeIds = showBank ? selected.map((account) => account.id) : []
 
 		await db.execute(
 			`UPDATE invoices
-			 SET pdf_show_bank = ?, pdf_bank_account_ids = ?, pdf_show_paid_notice = ?
+			 SET pdf_show_bank = ?, pdf_bank_account_ids = ?, pdf_show_paid_notice = ?,
+			     show_payment_tracking = ?
 			 WHERE id = ?`,
-			[showBank ? 1 : 0, JSON.stringify(safeIds), showPaidNotice ? 1 : 0, req.params.uuid],
+			[
+				showBank ? 1 : 0,
+				JSON.stringify(safeIds),
+				showPaidNotice ? 1 : 0,
+				showPaymentTracking ? 1 : 0,
+				req.params.uuid,
+			],
 		)
 
 		res.json({ success: true, selectedAccountIds: safeIds })

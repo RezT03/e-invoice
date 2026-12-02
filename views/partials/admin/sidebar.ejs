@@ -27,7 +27,7 @@
 		</a>
 		<a
 			href="/admin/invoice/history?document_type=invoice"
-			class="nav-item <%= currentPage === 'history' && activeDocType !== 'quotation' ? 'active' : '' %>"
+			class="nav-item <%= currentPage === 'history' && activeDocType !== 'quotation' && !(typeof archived !== 'undefined' && archived === '1') ? 'active' : '' %>"
 		>
 			<span class="icon"><i class="fa-regular fa-file-lines"></i></span>
 			<span class="label">Invoice</span>
@@ -38,6 +38,13 @@
 		>
 			<span class="icon"><i class="fa-solid fa-hand-holding-dollar"></i></span>
 			<span class="label">Penawaran Harga</span>
+		</a>
+		<a
+			href="/admin/invoice/history?document_type=invoice&archived=1"
+			class="nav-item <%= currentPage === 'history' && typeof archived !== 'undefined' && archived === '1' ? 'active' : '' %>"
+		>
+			<span class="icon"><i class="fa-solid fa-box-archive"></i></span>
+			<span class="label">Arsip Invoice</span>
 		</a>
 
 		<div class="nav-section-label">Master Data</div>

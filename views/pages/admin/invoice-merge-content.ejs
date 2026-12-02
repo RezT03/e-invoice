@@ -1,0 +1,99 @@
+<div class="history-container" style="max-width: 920px;">
+	<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 0.75rem;">
+		<div>
+			<h2 style="font-size: 1.35rem; font-weight: 700; color: var(--text); margin-bottom: 0.2rem;">
+				<i class="fa-solid fa-object-group"></i> Gabungkan Invoice
+			</h2>
+			<p style="color: var(--text-muted); font-size: 0.85rem;">
+				<%= invoices.length %> invoice akan digabung menjadi satu dokumen.
+			</p>
+		</div>
+		<a href="/admin/invoice/history?document_type=invoice" class="btn btn-secondary" style="font-size: 0.88rem; padding: 0.55rem 1.1rem;">
+			Batal
+		</a>
+	</div>
+
+	<% if (typeof error !== 'undefined' && error) { %>
+	<div style="background: #fff0f2; color: #b91c1c; border-left: 4px solid #fc032d; padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem; font-size: 0.88rem;">
+		<i class="fa-solid fa-circle-exclamation"></i> <%= error %>
+	</div>
+	<% } %>
+
+	<div class="detail-card" style="margin-bottom: 1rem;">
+		<h3 style="margin-bottom: 0.75rem;">Invoice Sumber</h3>
+		<div class="table-container">
+			<table class="items-table">
+				<thead>
+					<tr>
+						<th style="width: 40px; text-align: center;">No</th>
+						<th>No. Invoice</th>
+						<th>Penerima</th>
+						<th>Tanggal</th>
+						<th style="text-align: right;">Total</th>
+					</tr>
+				</thead>
+				<tbody>
+					<% invoices.forEach((inv, index) => { %>
+					<tr>
+						<td style="text-align: center; color: var(--text-muted);"><%= index + 1 %></td>
+						<td style="font-weight: 600;"><%= inv.invoice_number %></td>
+						<td><%= inv.recipient_name %></td>
+						<td><%= new Date(inv.invoice_date).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) %></td>
+						<td style="text-align: right; font-weight: 600;">
+							Rp <%= Math.round(Number(inv.total_amount) || 0).toLocaleString('id-ID') %>
+						</td>
+					</tr>
+					<% }) %>
+					<tr style="border-top: 2px solid var(--primary); background: var(--bg);">
+						<td colspan="4" style="text-align: right; font-weight: 700;">Total Invoice Gabungan:</td>
+						<td style="text-align: right; font-weight: 700; color: var(--primary);">
+							Rp <%= Math.round(Number(total) || 0).toLocaleString('id-ID') %>
+						</td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+	</div>
+
+	<form method="POST" action="/admin/invoice/merge" class="detail-card">
+		<input type="hidden" name="invoice_ids" value="<%= invoices.map(inv => inv.id).join(',') %>" />
+
+		<h3 style="margin-bottom: 0.35rem;">Data Invoice Gabungan</h3>
+		<p style="color: var(--text-muted); font-size: 0.82rem; margin-bottom: 0.85rem;">
+			Judul setiap invoice sumber (nomor invoice) otomatis menjadi nama grup. Invoice sumber
+			akan masuk ke arsip dan tidak dihitung lagi dalam total/statistik.
+		</p>
+
+		<div style="display: grid; gap: 0.75rem;">
+			<div>
+				<label for="mergeInvoiceNumber" style="display: block; font-size: 0.82rem; font-weight: 600; margin-bottom: 0.25rem;">Nomor Invoice Gabungan</label>
+				<input
+					type="text"
+					id="mergeInvoiceNumber"
+					name="invoice_number"
+					value="<%= suggestedNumber %>"
+					maxlength="100"
+					required
+					style="width: 100%;"
+				/>
+			</div>
+			<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+				<div>
+					<label for="mergeInvoiceDate" style="display: block; font-size: 0.82rem; font-weight: 600; margin-bottom: 0.25rem;">Tanggal Invoice</label>
+					<input type="date" id="mergeInvoiceDate" name="invoice_date" value="<%= today %>" required style="width: 100%;" />
+				</div>
+				<div>
+					<label for="mergeDueDate" style="display: block; font-size: 0.82rem; font-weight: 600; margin-bottom: 0.25rem;">Jatuh Tempo (opsional)</label>
+					<input type="date" id="mergeDueDate" name="due_date" style="width: 100%;" />
+				</div>
+			</div>
+		</div>
+
+		<div style="display: flex; gap: 0.6rem; margin-top: 1rem; flex-wrap: wrap;">
+			<button type="submit" class="btn btn-primary">
+				<i class="fa-solid fa-object-group"></i> Gabungkan &amp; Arsipkan Sumber
+			</button>
+			<a href="/admin/invoice/history?document_type=invoice" class="btn btn-secondary">Batal</a>
+		</div>
+	</form>
+</div>

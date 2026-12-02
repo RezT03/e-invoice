@@ -53,15 +53,44 @@ async function attachPdfOptions(invoice) {
 
 	const showBank = Number(invoice.pdf_show_bank) === 1
 	const showPaidNotice = Number(invoice.pdf_show_paid_notice) === 1
+	const showPaymentTracking = Number(invoice.show_payment_tracking) === 1
 	const selectedIds = showBank
 		? parseSelectedIds(invoice.pdf_bank_account_ids)
 		: []
 
-	invoice.pdfOptions = {
+	const pdfOptions = {
 		showBank,
 		showPaidNotice,
+		showPaymentTracking,
 		accounts: await getAccountsByIds(invoice.company_id, selectedIds),
+		payments: [],
+		totalPaid: 0,
 	}
+
+	// Tracking pembayaran hanya dimuat saat opsi aktif. Tabel payments mungkin
+	// belum ada pada database lama, jadi kegagalan diabaikan agar PDF tetap jalan.
+	if (showPaymentTracking && invoice.id) {
+		try {
+			const [rows] = await db.execute(
+				`SELECT payment_number, payment_date, amount, method, reference, notes
+				 FROM payments WHERE invoice_id = ?
+				 ORDER BY payment_date ASC, created_at ASC`,
+				[invoice.id],
+			)
+			pdfOptions.payments = rows.map((row) => ({
+				...row,
+				amount: Number(row.amount) || 0,
+			}))
+			pdfOptions.totalPaid = pdfOptions.payments.reduce(
+				(sum, row) => sum + row.amount,
+				0,
+			)
+		} catch (error) {
+			console.error("Gagal memuat tracking pembayaran PDF:", error.message)
+		}
+	}
+
+	invoice.pdfOptions = pdfOptions
 	return invoice
 }
 

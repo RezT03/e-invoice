@@ -1,6 +1,6 @@
 <%- include('../../layouts/admin', { 
     currentPage: 'history', 
-    pageTitle: (typeof document_type !== 'undefined' && document_type === 'quotation') ? 'Daftar Penawaran' : (typeof document_type !== 'undefined' && document_type === 'invoice' ? 'Daftar Invoice' : 'Riwayat Dokumen'), 
+    pageTitle: (typeof archived !== 'undefined' && archived === '1') ? 'Arsip Invoice' : ((typeof document_type !== 'undefined' && document_type === 'quotation') ? 'Daftar Penawaran' : (typeof document_type !== 'undefined' && document_type === 'invoice' ? 'Daftar Invoice' : 'Riwayat Dokumen')), 
     additionalStyles: ['invoice-history'], 
     additionalScripts: ['invoice-history'], 
     contentFile: 'admin/invoice-history-content', 
@@ -12,5 +12,6 @@
     date,
     status,
     document_type,
-    sort: typeof sort !== 'undefined' ? sort : 'invoice_date_desc'
+    sort: typeof sort !== 'undefined' ? sort : 'invoice_date_desc',
+    archived: typeof archived !== 'undefined' ? archived : ''
 }) %>

@@ -11,6 +11,10 @@ router.get("/create", adminInvoiceController.showCreateForm)
 router.post("/create", adminInvoiceController.createInvoice)
 router.get("/history", adminInvoiceController.getInvoiceHistory)
 
+// Merge invoice - harus di atas route /:uuid
+router.get("/merge", adminInvoiceController.showMergeForm)
+router.post("/merge", adminInvoiceController.mergeInvoices)
+
 // AJAX untuk get templates by company - HARUS DI ATAS /:uuid
 router.get("/templates/:companyId", adminInvoiceController.getTemplatesByCompany)
 

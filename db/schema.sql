@@ -77,6 +77,9 @@ CREATE TABLE IF NOT EXISTS invoices (
   pdf_show_bank TINYINT(1) NOT NULL DEFAULT 0,
   pdf_bank_account_ids TEXT,
   pdf_show_paid_notice TINYINT(1) NOT NULL DEFAULT 0,
+  show_payment_tracking TINYINT(1) NOT NULL DEFAULT 0,
+  merged_into_id VARCHAR(36) NULL,
+  archived_at DATETIME NULL,
   share_token VARCHAR(255) UNIQUE,
   share_token_created_at TIMESTAMP,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -87,6 +90,8 @@ CREATE TABLE IF NOT EXISTS invoices (
   INDEX idx_share_token (share_token),
   INDEX idx_status (status),
   INDEX idx_document_type (document_type),
+  INDEX idx_merged_into_id (merged_into_id),
+  INDEX idx_archived_at (archived_at),
   INDEX idx_company_id (company_id)
 );
 

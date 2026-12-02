@@ -3,7 +3,9 @@
 	<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
 		<div>
 			<h2 style="font-size: 1.35rem; font-weight: 700; color: var(--text); margin-bottom: 0.2rem;">
-				<% if (typeof document_type !== 'undefined' && document_type === 'quotation') { %>
+				<% if (typeof archived !== 'undefined' && archived === '1') { %>
+					<i class="fa-solid fa-box-archive"></i> Arsip Invoice
+				<% } else if (typeof document_type !== 'undefined' && document_type === 'quotation') { %>
 					<i class="fa-solid fa-clipboard-list"></i> Daftar Penawaran Harga
 				<% } else if (typeof document_type !== 'undefined' && document_type === 'invoice') { %>
 					<i class="fa-solid fa-receipt"></i> Daftar Invoice
@@ -15,10 +17,18 @@
 				Total <%= totalInvoices || 0 %> dokumen ditemukan
 			</p>
 		</div>
-		<div class="page-actions">
-			<a href="/admin/invoice/create" class="btn btn-primary" style="font-size: 0.88rem; padding: 0.55rem 1.1rem;">
-				<i class="fa-solid fa-plus"></i> Buat Dokumen Baru
-			</a>
+		<div class="page-actions" style="display: flex; flex-direction: column; align-items: flex-end; gap: 0.4rem;">
+			<div style="display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end;">
+				<button type="button" class="btn btn-secondary" id="btnMergeInvoices" disabled style="font-size: 0.88rem; padding: 0.55rem 1.1rem;">
+					<i class="fa-solid fa-object-group"></i> Gabungkan Terpilih
+				</button>
+				<a href="/admin/invoice/create" class="btn btn-primary" style="font-size: 0.88rem; padding: 0.55rem 1.1rem;">
+					<i class="fa-solid fa-plus"></i> Buat Dokumen Baru
+				</a>
+			</div>
+			<span id="mergeSelectionInfo" style="font-size: 0.78rem; color: var(--text-muted);">
+				Pilih minimal 2 invoice untuk digabungkan
+			</span>
 		</div>
 	</div>
 
@@ -64,6 +74,14 @@
 				<%- include('../../partials/admin/sort-options', { sort: typeof sort !== 'undefined' ? sort : 'invoice_date_desc' }) %>
 			</select>
 		</div>
+		<div class="filter-group">
+			<label for="archiveFilter">Tampilan</label>
+			<select id="archiveFilter">
+				<option value="" <%= (typeof archived === 'undefined' || archived === '') ? 'selected' : '' %>>Dokumen Aktif</option>
+				<option value="1" <%= (typeof archived !== 'undefined' && archived === '1') ? 'selected' : '' %>>Arsip</option>
+				<option value="all" <%= (typeof archived !== 'undefined' && archived === 'all') ? 'selected' : '' %>>Aktif + Arsip</option>
+			</select>
+		</div>
 		<div class="filter-actions">
 			<button class="btn-filter" id="btnApplyFilters">Filter</button>
 			<button class="btn-filter btn-reset" id="btnResetFilters">Reset</button>
@@ -76,6 +94,9 @@
 		<table class="invoices-table">
 			<thead>
 				<tr>
+					<th style="width: 36px; text-align: center;">
+						<input type="checkbox" id="selectAllInvoices" title="Pilih semua invoice di halaman ini" />
+					</th>
 					<th>No. Dokumen</th>
 					<th>Tipe</th>
 					<th>Penerima</th>
@@ -91,10 +112,36 @@
 					const isQuotation = invoice.document_type === 'quotation';
 				%>
 				<tr>
+					<td style="text-align: center;">
+						<% if (!isQuotation && !invoice.merged_into_id) { %>
+						<input type="checkbox" class="merge-select" value="<%= invoice.id %>" title="Pilih untuk digabungkan" />
+						<% } %>
+					</td>
 					<td class="invoice-number">
 						<a href="/admin/invoice/<%= invoice.id %>" style="color: var(--primary); font-weight: 600; text-decoration: none;">
 							<%= invoice.invoice_number %>
 						</a>
+						<% if (invoice.merged_into_id) { %>
+							<div style="margin-top: 0.25rem;">
+								<span class="badge" style="background: #fff7ed; color: #c2410c; font-size: 0.68rem;">
+									<i class="fa-solid fa-box-archive"></i> Arsip
+								</span>
+								<% if (invoice.merged_into_number) { %>
+								<div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 0.15rem;">
+									Digabung ke
+									<a href="/admin/invoice/<%= invoice.merged_into_id %>" style="color: var(--primary);">
+										<%= invoice.merged_into_number %>
+									</a>
+								</div>
+								<% } %>
+							</div>
+						<% } else if (Number(invoice.merged_count) > 0) { %>
+							<div style="margin-top: 0.25rem;">
+								<span class="badge" style="background: var(--primary-light); color: var(--primary); font-size: 0.68rem;">
+									<i class="fa-solid fa-object-group"></i> Gabungan
+								</span>
+							</div>
+						<% } %>
 					</td>
 					<td>
 						<% if (isQuotation) { %>
@@ -145,6 +192,7 @@
 				if (status) q += `&status=${encodeURIComponent(status)}`;
 				if (typeof document_type !== 'undefined' && document_type) q += `&document_type=${encodeURIComponent(document_type)}`;
 				if (typeof sort !== 'undefined' && sort) q += `&sort=${encodeURIComponent(sort)}`;
+				if (typeof archived !== 'undefined' && archived) q += `&archived=${encodeURIComponent(archived)}`;
 				return q;
 			}
 		%>

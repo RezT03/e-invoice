@@ -160,6 +160,7 @@ async function getInvoiceOptions() {
             i.document_type, i.status, COALESCE(SUM(p.amount), 0) AS paid
      FROM invoices i
      LEFT JOIN payments p ON p.invoice_id COLLATE ${JOIN_COLLATE} = i.id
+     WHERE i.merged_into_id IS NULL
      GROUP BY i.id
      ORDER BY i.invoice_date DESC, i.created_at DESC
      LIMIT 200`,

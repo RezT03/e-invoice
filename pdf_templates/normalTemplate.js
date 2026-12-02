@@ -416,10 +416,106 @@ module.exports = async function (invoice, baseUrl) {
 				.text(formatRupiah(invoice.total_amount || 0), summaryValueX, y, { width: summaryW, align: "right" })
 			y += 20
 
+			// ======================= PAYMENT TRACKING =======================
+			// Blok terpisah dari tabel barang. Ditaruh sedapat mungkin di halaman
+			// yang sama; hanya pindah halaman bila ruang tidak cukup.
+			const pdfOptions = invoice.pdfOptions || {}
+			if (!isQuotation && pdfOptions.showPaymentTracking) {
+				const trackingPayments = Array.isArray(pdfOptions.payments)
+					? pdfOptions.payments
+					: []
+				const totalPaid = Number(pdfOptions.totalPaid) || 0
+				const totalAmount = Number(invoice.total_amount) || 0
+				const remaining = invoice.status === "paid"
+					? 0
+					: Math.max(0, totalAmount - totalPaid)
+				const percent = invoice.status === "paid"
+					? 100
+					: (totalAmount > 0
+						? Math.min(100, Math.max(0, Math.round((totalPaid / totalAmount) * 100)))
+						: 0)
+
+				const estimatedHeight = 150 + Math.min(trackingPayments.length, 6) * 20
+				y = ensureSpace(estimatedHeight, y)
+				y += 14
+
+				doc.fontSize(10).font("Helvetica-Bold").fillColor(COLOR_TEXT)
+					.text("TRACKING PEMBAYARAN", MARGIN, y)
+				y += 18
+
+				doc.fontSize(8).font("Helvetica").fillColor(COLOR_MUTED)
+					.text(
+						`Total Tagihan: ${formatRupiah(totalAmount)}     Sudah Dibayar: ${formatRupiah(totalPaid)}     Sisa Tagihan: ${formatRupiah(remaining)}`,
+						MARGIN,
+						y,
+						{ width: CONTENT_WIDTH },
+					)
+				y += 14
+
+				const barHeight = 7
+				doc.roundedRect(MARGIN, y, CONTENT_WIDTH, barHeight, 4).fill("#e5e7eb")
+				if (percent > 0) {
+					doc.roundedRect(
+						MARGIN,
+						y,
+						(CONTENT_WIDTH * percent) / 100,
+						barHeight,
+						4,
+					).fill(remaining <= 0 ? "#22c55e" : COLOR_PRIMARY)
+				}
+				y += 16
+
+				const payCol = {
+					no:     { x: MARGIN,            w: 25 },
+					date:   { x: MARGIN + 25,       w: 85 },
+					number: { x: MARGIN + 110,      w: 125 },
+					method: { x: MARGIN + 235,      w: 65 },
+					ref:    { x: MARGIN + 300,      w: 100 },
+					amount: { x: MARGIN + 400,      w: 95 },
+				}
+
+				y = ensureSpace(22, y)
+				y = drawTableRow(y, [
+					{ x: payCol.no.x,     w: payCol.no.w,     text: "No",             align: "center" },
+					{ x: payCol.date.x,   w: payCol.date.w,   text: "TANGGAL" },
+					{ x: payCol.number.x, w: payCol.number.w, text: "NO. PEMBAYARAN" },
+					{ x: payCol.method.x, w: payCol.method.w, text: "METODE" },
+					{ x: payCol.ref.x,    w: payCol.ref.w,    text: "REFERENSI" },
+					{ x: payCol.amount.x, w: payCol.amount.w, text: "JUMLAH",          align: "right" },
+				], { isHeader: true, rowHeight: 20 })
+
+				if (!trackingPayments.length) {
+					y = ensureSpace(24, y)
+					doc.fontSize(8).font("Helvetica-Oblique").fillColor(COLOR_MUTED)
+						.text("Belum ada pembayaran tercatat.", MARGIN + 4, y + 7, {
+							width: CONTENT_WIDTH - 8,
+						})
+					y += 24
+				} else {
+					trackingPayments.forEach((payment, index) => {
+						y = ensureSpace(20, y)
+						y = drawTableRow(y, [
+							{ x: payCol.no.x,     w: payCol.no.w,     text: index + 1, align: "center" },
+							{ x: payCol.date.x,   w: payCol.date.w,   text: formatTanggal(payment.payment_date) },
+							{ x: payCol.number.x, w: payCol.number.w, text: payment.payment_number || "-" },
+							{ x: payCol.method.x, w: payCol.method.w, text: payment.method || "-" },
+							{ x: payCol.ref.x,    w: payCol.ref.w,    text: payment.reference || payment.notes || "-" },
+							{ x: payCol.amount.x, w: payCol.amount.w, text: formatRupiah(payment.amount || 0), align: "right" },
+						], { zebra: index % 2 === 1, rowHeight: 20 })
+					})
+				}
+
+				y = ensureSpace(22, y)
+				y = drawTableRow(y, [
+					{ x: MARGIN, w: CONTENT_WIDTH - 95, text: "Total Dibayar", align: "right" },
+					{ x: MARGIN + CONTENT_WIDTH - 95, w: 95, text: formatRupiah(totalPaid), align: "right" },
+				], { isGrandTotal: true, rowHeight: 22 })
+				y += 10
+			}
+
 			// ======================= FOOTER SECTION (Tanda Tangan & QR) =======================
 
 			// Always keep signature on last page (ruang tambahan untuk rekening)
-			const pdfOptions = invoice.pdfOptions || {}
 			const selectedAccounts = Array.isArray(pdfOptions.accounts) ? pdfOptions.accounts : []
 			const bankHeight = !isQuotation && pdfOptions.showBank && selectedAccounts.length
 				? 24 + selectedAccounts.length * 32

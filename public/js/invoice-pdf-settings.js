@@ -8,6 +8,7 @@ document.addEventListener("DOMContentLoaded", () => {
 	const optionsEl = document.getElementById("pdfAccountOptions")
 	const showBankEl = document.getElementById("pdfShowBank")
 	const showPaidEl = document.getElementById("pdfShowPaidNotice")
+	const showTrackingEl = document.getElementById("showPaymentTracking")
 	const form = document.getElementById("bankAccountForm")
 	const idEl = document.getElementById("bankAccountId")
 	const nameEl = document.getElementById("bankName")
@@ -239,6 +240,9 @@ document.addEventListener("DOMContentLoaded", () => {
 					show_bank: showBankEl.checked,
 					account_ids: selectedIds(),
 					show_paid_notice: showPaidEl.checked,
+					show_payment_tracking: Boolean(
+						showTrackingEl && showTrackingEl.checked,
+					),
 				}),
 			})
 			status(optionsStatus, "Opsi PDF tersimpan.")
