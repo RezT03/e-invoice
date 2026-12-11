@@ -435,3 +435,57 @@
 		font-size: 1.15rem;
 	}
 }
+
+
+/* Filter/sort pada halaman tambah-sumber */
+.merge-source-filters {
+	display: flex;
+	align-items: flex-end;
+	gap: 0.75rem;
+	flex-wrap: wrap;
+	margin-bottom: 0.9rem;
+	padding: 0.85rem 0;
+	border-top: 1px solid var(--border-light);
+	border-bottom: 1px solid var(--border-light);
+}
+.merge-filter-group {
+	min-width: 180px;
+	flex: 1 1 220px;
+	margin-bottom: 0;
+}
+.merge-filter-group label {
+	display: block;
+	font-size: 0.76rem;
+	font-weight: 600;
+	color: var(--text-muted);
+	margin-bottom: 0.3rem;
+}
+.merge-filter-group input,
+.merge-filter-group select {
+	width: 100%;
+	padding: 0.55rem 0.75rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	font-size: 0.85rem;
+	background: #fff;
+	color: var(--text);
+}
+.merge-filter-group input:focus,
+.merge-filter-group select:focus {
+	outline: none;
+	border-color: var(--primary);
+	box-shadow: 0 0 0 3px var(--primary-light);
+}
+.merge-filter-meta {
+	margin-left: auto;
+	font-size: 0.8rem;
+	color: var(--text-muted);
+	padding-bottom: 0.45rem;
+	white-space: nowrap;
+}
+.merge-no-match {
+	text-align: center;
+	color: var(--text-muted);
+	padding: 1.2rem 0.8rem !important;
+	font-size: 0.86rem;
+}

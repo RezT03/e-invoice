@@ -51,6 +51,27 @@
 			<span class="merge-selection-summary" id="sourceSelectionSummary">Belum ada invoice dipilih</span>
 		</div>
 
+		<div class="merge-source-filters">
+			<div class="filter-group merge-filter-group">
+				<label for="sourceSearchFilter">Cari</label>
+				<input type="text" id="sourceSearchFilter" placeholder="No. invoice atau nama penerima..." />
+			</div>
+			<div class="filter-group merge-filter-group">
+				<label for="sourceSortFilter">Urutkan</label>
+				<select id="sourceSortFilter">
+					<option value="date_asc">Tanggal (terlama)</option>
+					<option value="date_desc">Tanggal (terbaru)</option>
+					<option value="name_asc">Nama penerima (A-Z)</option>
+					<option value="name_desc">Nama penerima (Z-A)</option>
+					<option value="number_asc">No. invoice (A-Z)</option>
+					<option value="amount_desc">Total (terbesar)</option>
+				</select>
+			</div>
+			<div class="merge-filter-meta">
+				<span id="sourceVisibleCount"><%= (candidates || []).length %></span> invoice ditampilkan
+			</div>
+		</div>
+
 		<% if (candidates && candidates.length) { %>
 		<div class="table-container merge-table-wrapper">
 			<table class="items-table merge-candidate-table">
@@ -66,11 +87,17 @@
 						<th class="text-center">Status</th>
 					</tr>
 				</thead>
-				<tbody>
+				<tbody id="mergeCandidatesBody">
 					<% candidates.forEach((candidate) => { 
 						const isSelected = selectedIds.includes(candidate.id);
+						const dateIso = candidate.invoice_date ? new Date(candidate.invoice_date).toISOString().slice(0,10) : '';
 					%>
-					<tr class="<%= isSelected ? 'is-selected' : '' %>">
+					<tr class="<%= isSelected ? 'is-selected' : '' %>"
+						data-search="<%= [candidate.invoice_number, candidate.recipient_name || ''].join(' ').toLowerCase() %>"
+						data-date="<%= dateIso %>"
+						data-name="<%= String(candidate.recipient_name || '').toLowerCase() %>"
+						data-number="<%= String(candidate.invoice_number || '').toLowerCase() %>"
+						data-amount="<%= Number(candidate.total_amount) || 0 %>">
 						<td class="merge-check-cell">
 							<input
 								type="checkbox"
@@ -96,6 +123,9 @@
 						</td>
 					</tr>
 					<% }) %>
+					<tr id="mergeNoMatchRow" style="display:none;">
+						<td colspan="6" class="merge-no-match">Tidak ada invoice yang cocok dengan pencarian/filter.</td>
+					</tr>
 				</tbody>
 			</table>
 		</div>

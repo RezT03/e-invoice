@@ -373,3 +373,17 @@
 		width: 100%;
 	}
 }
+
+
+/* Kelola sumber invoice gabungan */
+.merge-sources-list { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.65rem; }
+.merge-source-chip { display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; background: rgba(255,255,255,0.7); border: 1px solid rgba(3,86,252,0.15); border-radius: 8px; padding: 0.45rem 0.6rem; }
+.merge-source-order { width: 22px; height: 22px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 0.72rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.merge-source-link { font-weight: 700; }
+.merge-source-name { color: var(--text-muted); font-size: 0.8rem; }
+.merge-source-actions { margin-left: auto; display: inline-flex; gap: 0.3rem; }
+.btn-merge-mini { border: 1px solid var(--border); background: #fff; color: var(--text-muted); width: 28px; height: 28px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-size: 0.72rem; }
+.btn-merge-mini:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-light); }
+.btn-merge-mini--danger:hover { border-color: #fca5a5; color: #b91c1c; background: #fef2f2; }
+.merge-reorder-actions { display: flex; gap: 0.5rem; margin-top: 0.7rem; flex-wrap: wrap; }
+@media (max-width: 640px) { .merge-source-actions { margin-left: 0; width: 100%; } }
