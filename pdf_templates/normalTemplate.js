@@ -308,7 +308,17 @@ module.exports = async function (invoice, baseUrl) {
 			// Render items (supports both grouped and flat)
 			const items = invoice.items || []
 			let globalRowIndex = 0
+			let rowNo = 0
+			const ROW_MIN_H = 20
 			const grandSubtotal = calculateSubtotal(items)
+			const measureLines = (text, width) => {
+				try {
+					const h = doc.heightOfString(String(text || "-"), { width, fontSize: 8 })
+					return Math.max(1, Math.ceil(h / 12))
+				} catch {
+					return 1
+				}
+			}
 
 			for (const item of items) {
 				if (item.is_group || item.is_addon) {
@@ -322,7 +332,7 @@ module.exports = async function (invoice, baseUrl) {
 					y = ensureSpace(24, y)
 					y = drawTableRow(y, [
 						{ x: col.no.x, w: CONTENT_WIDTH, text: label, align: "left" },
-					], { isGroupHeader: true, rowHeight: 20, fill: isAddon ? "#92400e" : PRIMARY })
+					], { isGroupHeader: true, rowHeight: 20, fill: isAddon ? "#92400e" : COLOR_PRIMARY })
 
 					let blockSubtotal = 0
 					for (const sub of item.items || []) {
@@ -330,12 +340,11 @@ module.exports = async function (invoice, baseUrl) {
 						const price = sub.price || sub.unit_price || 0
 						const lineTotal = qty * price
 						blockSubtotal += lineTotal
-						grandSubtotal += lineTotal
 						rowNo += 1
 
 						const descText = sub.description || sub.name || ""
-						const descLines = measureLines(descText, col.desc.w)
-						const rowH = Math.max(ROW_MIN_H, descLines.length * 12 + 10)
+						const descLineCount = measureLines(descText, col.desc.w)
+						const rowH = Math.max(ROW_MIN_H, descLineCount * 12 + 10)
 						y = ensureSpace(rowH, y)
 						y = drawTableRow(y, [
 							{ x: col.no.x, w: col.no.w, text: String(rowNo), align: "center" },
@@ -353,7 +362,7 @@ module.exports = async function (invoice, baseUrl) {
 						{ x: col.no.x, w: col.no.w + col.desc.w + col.unit.w + col.qty.w + col.price.w,
 						  text: `Subtotal ${blockName}`, align: "right" },
 						{ x: col.total.x, w: col.total.w, text: formatRupiah(blockSubtotal), align: "right" },
-					], { isGroupSubtotal: true, rowHeight: 20, fill: isAddon ? "#fff7ed" : LIGHT, textColor: isAddon ? "#92400e" : PRIMARY })
+					], { isGroupSubtotal: true, rowHeight: 20, fill: isAddon ? "#fff7ed" : COLOR_GROUP_SUBTOTAL, textColor: isAddon ? "#92400e" : COLOR_PRIMARY })
 					y += 2
 				} else {
 					// Flat item
