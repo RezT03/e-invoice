@@ -892,18 +892,25 @@ exports.mergeInvoices = async (req, res) => {
 		connection.release()
 		connection = null
 
-		await syncInvoicePaymentStatus(mergedId)
-		res.redirect(`/admin/invoice/${mergedId}`)
+		await syncInvoicePaymentStatus(uuid)
+		res.redirect(`/admin/invoice/${uuid}`)
 	} catch (error) {
 		if (connection) {
 			try {
 				await connection.rollback()
 			} catch (rollbackError) {
-				console.error("Merge rollback error:", rollbackError.message)
+				console.error("Add sources rollback error:", rollbackError.message)
 			}
 			connection.release()
 		}
-		console.error("Merge invoices error:", error)
+		console.error("Add sources to merged invoice error:", error)
+		if (target) {
+			return renderAddSourcesPage(res, target, {
+				selectedIds: parseIdList(req.body && req.body.invoice_ids),
+				error: error.message,
+				status: 500,
+			})
+		}
 		res.status(500).send("Terjadi kesalahan: " + error.message)
 	}
 }
