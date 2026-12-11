@@ -253,6 +253,22 @@
 				border-top: 1px solid #bfdbfe;
 			}
 
+			.items-table .addon-header-row td {
+				background: #92400e !important;
+				color: white;
+				font-weight: 700;
+				font-size: 0.88rem;
+				padding: 0.5rem 0.75rem;
+			}
+
+			.items-table .addon-subtotal-row td {
+				background: #fff7ed !important;
+				color: #9a3412;
+				font-weight: 700;
+				font-size: 0.88rem;
+				border-top: 1px solid #fed7aa;
+			}
+
 			.total-section {
 				margin-top: 2rem;
 				display: flex;
@@ -589,12 +605,14 @@
 						let calculatedSubtotal = 0;
 
 						(invoice.items || []).forEach(item => { 
-							if (item.is_group) {
+							const isAddon = !!item.is_addon;
+							if (item.is_group || isAddon) {
 								let groupSubtotal = 0;
+								const blockName = isAddon ? (item.addon_name || item.group_name || 'Add-on') : (item.group_name || 'Grup');
 						%>
-							<!-- Group Header Row -->
-							<tr class="group-header-row">
-								<td colspan="6"><%= item.group_name || 'Grup' %></td>
+							<!-- Group / Add-on Header Row -->
+							<tr class="<%= isAddon ? 'addon-header-row' : 'group-header-row' %>">
+								<td colspan="6"><%= isAddon ? ('Add-on: ' + blockName) : blockName %></td>
 							</tr>
 							<% (item.items || []).forEach(sub => { 
 								globalIdx++;
@@ -615,9 +633,9 @@
 								</td>
 							</tr>
 							<% }); %>
-							<!-- Group Subtotal Row -->
-							<tr class="group-subtotal-row">
-								<td colspan="5" style="text-align: right;">Subtotal <%= item.group_name %>:</td>
+							<!-- Block Subtotal Row -->
+							<tr class="<%= isAddon ? 'addon-subtotal-row' : 'group-subtotal-row' %>">
+								<td colspan="5" style="text-align: right;">Subtotal <%= blockName %>:</td>
 								<td style="text-align: right; font-weight: 700;">
 									Rp <%= Math.round(groupSubtotal).toLocaleString('id-ID') %>
 								</td>

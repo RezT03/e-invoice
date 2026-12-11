@@ -1,8 +1,8 @@
 <div class="history-container">
 	<!-- Page Header -->
-	<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
-		<div>
-			<h2 style="font-size: 1.35rem; font-weight: 700; color: var(--text); margin-bottom: 0.2rem;">
+	<div class="history-page-header">
+		<div class="history-page-heading">
+			<h2 class="history-page-title">
 				<% if (typeof archived !== 'undefined' && archived === '1') { %>
 					<i class="fa-solid fa-box-archive"></i> Arsip Invoice
 				<% } else if (typeof document_type !== 'undefined' && document_type === 'quotation') { %>
@@ -13,20 +13,20 @@
 					<i class="fa-solid fa-folder-open"></i> Riwayat Dokumen
 				<% } %>
 			</h2>
-			<p style="color: var(--text-muted); font-size: 0.85rem;">
+			<p class="history-page-subtitle">
 				Total <%= totalInvoices || 0 %> dokumen ditemukan
 			</p>
 		</div>
-		<div class="page-actions" style="display: flex; flex-direction: column; align-items: flex-end; gap: 0.4rem;">
-			<div style="display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end;">
-				<button type="button" class="btn btn-secondary" id="btnMergeInvoices" disabled style="font-size: 0.88rem; padding: 0.55rem 1.1rem;">
+		<div class="history-page-actions">
+			<div class="history-action-buttons">
+				<button type="button" class="btn btn-secondary" id="btnMergeInvoices" disabled>
 					<i class="fa-solid fa-object-group"></i> Gabungkan Terpilih
 				</button>
-				<a href="/admin/invoice/create" class="btn btn-primary" style="font-size: 0.88rem; padding: 0.55rem 1.1rem;">
+				<a href="/admin/invoice/create" class="btn btn-primary">
 					<i class="fa-solid fa-plus"></i> Buat Dokumen Baru
 				</a>
 			</div>
-			<span id="mergeSelectionInfo" style="font-size: 0.78rem; color: var(--text-muted);">
+			<span id="mergeSelectionInfo" class="merge-selection-info">
 				Pilih minimal 2 invoice untuk digabungkan
 			</span>
 		</div>
@@ -118,26 +118,26 @@
 						<% } %>
 					</td>
 					<td class="invoice-number">
-						<a href="/admin/invoice/<%= invoice.id %>" style="color: var(--primary); font-weight: 600; text-decoration: none;">
+						<a href="/admin/invoice/<%= invoice.id %>" class="invoice-number-link">
 							<%= invoice.invoice_number %>
 						</a>
 						<% if (invoice.merged_into_id) { %>
-							<div style="margin-top: 0.25rem;">
-								<span class="badge" style="background: #fff7ed; color: #c2410c; font-size: 0.68rem;">
+							<div class="invoice-badges">
+								<span class="invoice-badge invoice-badge--archive">
 									<i class="fa-solid fa-box-archive"></i> Arsip
 								</span>
 								<% if (invoice.merged_into_number) { %>
-								<div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 0.15rem;">
+								<div class="merged-into-note">
 									Digabung ke
-									<a href="/admin/invoice/<%= invoice.merged_into_id %>" style="color: var(--primary);">
+									<a href="/admin/invoice/<%= invoice.merged_into_id %>">
 										<%= invoice.merged_into_number %>
 									</a>
 								</div>
 								<% } %>
 							</div>
 						<% } else if (Number(invoice.merged_count) > 0) { %>
-							<div style="margin-top: 0.25rem;">
-								<span class="badge" style="background: var(--primary-light); color: var(--primary); font-size: 0.68rem;">
+							<div class="invoice-badges">
+								<span class="invoice-badge invoice-badge--merged">
 									<i class="fa-solid fa-object-group"></i> Gabungan
 								</span>
 							</div>
@@ -234,4 +234,4 @@
 	</div>
 </div>
 
-<script src="/js/invoice-history.js"></script>
+<script src="/js/invoice-history.js?v=<%= assetVersion %>"></script>

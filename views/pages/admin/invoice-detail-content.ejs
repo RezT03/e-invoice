@@ -64,30 +64,63 @@ const _payUrl = '/admin/payments/create?invoice_id=' + encodeURIComponent(invoic
 	</div>
 
 	<% if (invoice.merged_into_id) { %>
-	<div style="border-left: 4px solid #d97706; background: #fffbeb; color: #92400e; padding: 0.85rem 1rem; border-radius: 8px; margin-bottom: 1rem; font-size: 0.88rem;">
-		<strong><i class="fa-solid fa-box-archive"></i> Invoice ini sudah diarsipkan.</strong>
-		Invoice telah digabung ke
-		<% if (typeof mergedTarget !== 'undefined' && mergedTarget) { %>
-			<a href="/admin/invoice/<%= mergedTarget.id %>" style="color: #92400e; font-weight: 700;"><%= mergedTarget.invoice_number %></a>.
-		<% } else { %>
-			invoice gabungan.
-		<% } %>
-		Nilai dan statusnya tidak dihitung dalam statistik.
+	<div class="merge-banner merge-banner--warning">
+		<div class="merge-banner-icon"><i class="fa-solid fa-box-archive"></i></div>
+		<div class="merge-banner-body">
+			<strong class="merge-banner-title">Invoice ini sudah diarsipkan</strong>
+			<p class="merge-banner-text">
+				Invoice telah digabung ke
+				<% if (typeof mergedTarget !== 'undefined' && mergedTarget) { %>
+					<a href="/admin/invoice/<%= mergedTarget.id %>" class="merge-banner-link"><%= mergedTarget.invoice_number %></a>.
+				<% } else { %>
+					invoice gabungan.
+				<% } %>
+				Nilai dan statusnya tidak dihitung dalam statistik.
+			</p>
+		</div>
 	</div>
 	<% } %>
 
 	<% if (typeof mergedSources !== 'undefined' && mergedSources && mergedSources.length) { %>
-	<div style="border-left: 4px solid var(--primary); background: var(--primary-light); color: var(--primary); padding: 0.85rem 1rem; border-radius: 8px; margin-bottom: 1rem; font-size: 0.88rem;">
-		<strong><i class="fa-solid fa-object-group"></i> Invoice gabungan</strong>
-		dari <%= mergedSources.length %> invoice sumber:
-		<% mergedSources.forEach((source, index) => { %>
-			<a href="/admin/invoice/<%= source.id %>" style="color: var(--primary); font-weight: 600;"><%= source.invoice_number %></a><%= index < mergedSources.length - 1 ? ', ' : '.' %>
-		<% }) %>
-		<% if (!invoice.recipient_name) { %>
-		<div style="margin-top: 0.35rem;">
-			Nama penerima invoice gabungan masih kosong. Lengkapi melalui tombol <strong>Edit Invoice</strong>.
+	<div class="merge-banner merge-banner--info" id="mergedSourcesBanner" data-merge-target-id="<%= invoice.id %>">
+		<div class="merge-banner-icon"><i class="fa-solid fa-object-group"></i></div>
+		<div class="merge-banner-body">
+			<strong class="merge-banner-title">Invoice gabungan</strong>
+			<p class="merge-banner-text">
+				Berisi <span id="mergedSourceCount"><%= mergedSources.length %></span> invoice sumber. Urutan di bawah menentukan urutan grup di invoice gabungan.
+			</p>
+			<div class="merge-sources-list" id="mergeSourcesList">
+				<% mergedSources.forEach((source, index) => { %>
+					<div class="merge-source-chip" data-source-id="<%= source.id %>">
+						<span class="merge-source-order"><%= index + 1 %></span>
+						<a href="/admin/invoice/<%= source.id %>" class="merge-banner-link merge-source-link"><%= source.invoice_number %></a>
+						<span class="merge-source-name"><%= source.recipient_name || 'Tanpa nama' %></span>
+						<div class="merge-source-actions">
+							<button type="button" class="btn-merge-mini" data-move="up" onclick="moveMergedSource('<%= source.id %>', -1)" title="Naik"><i class="fa-solid fa-arrow-up"></i></button>
+							<button type="button" class="btn-merge-mini" data-move="down" onclick="moveMergedSource('<%= source.id %>', 1)" title="Turun"><i class="fa-solid fa-arrow-down"></i></button>
+							<button type="button" class="btn-merge-mini btn-merge-mini--danger" onclick="detachMergedSource('<%= source.id %>', '<%= source.invoice_number %>')" title="Lepas dari gabungan"><i class="fa-solid fa-link-slash"></i></button>
+						</div>
+					</div>
+				<% }) %>
+			</div>
+			<div class="merge-reorder-actions" id="mergeReorderActions" style="display:none;">
+				<button type="button" class="btn btn-primary" onclick="saveMergedSourceOrder()"><i class="fa-solid fa-check"></i> Simpan Urutan</button>
+				<button type="button" class="btn btn-secondary" onclick="cancelMergeReorderMode()">Batal</button>
+			</div>
+			<% if (!invoice.recipient_name) { %>
+			<p class="merge-banner-hint">
+				Nama penerima invoice gabungan masih kosong. Lengkapi melalui tombol <strong>Edit Invoice</strong>.
+			</p>
+			<% } %>
 		</div>
-		<% } %>
+		<div class="merge-banner-actions">
+			<a href="/admin/invoice/<%= invoice.id %>/add-sources" class="btn btn-primary">
+				<i class="fa-solid fa-plus"></i> Tambah Invoice
+			</a>
+			<button type="button" class="btn btn-secondary" id="btnReorderMergedSources" onclick="toggleMergeReorderMode()">
+				<i class="fa-solid fa-up-down-left-right"></i> Atur Urutan
+			</button>
+		</div>
 	</div>
 	<% } %>
 
@@ -170,13 +203,15 @@ const _payUrl = '/admin/payments/create?invoice_id=' + encodeURIComponent(invoic
 						let calculatedSubtotal = 0;
 
 						invoice.items.forEach(item => {
-							if (item.is_group) {
+							const isAddon = !!item.is_addon;
+							if (item.is_group || isAddon) {
 								let groupSubtotal = 0;
+								const blockName = isAddon ? (item.addon_name || item.group_name || 'Add-on') : (item.group_name || 'Grup');
 						%>
-							<!-- Group Header Row -->
-							<tr class="group-row">
-								<td colspan="6" style="background: var(--primary); color: white; font-weight: 700; padding: 0.5rem 0.75rem;">
-									<%= item.group_name || 'Grup' %>
+							<!-- Group / Add-on Header Row -->
+							<tr class="<%= isAddon ? 'addon-row' : 'group-row' %>">
+								<td colspan="6" style="font-weight: 700; padding: 0.5rem 0.75rem;">
+									<%= isAddon ? ('Add-on: ' + blockName) : blockName %>
 								</td>
 							</tr>
 							<% (item.items || []).forEach(sub => { 
@@ -198,12 +233,12 @@ const _payUrl = '/admin/payments/create?invoice_id=' + encodeURIComponent(invoic
 								</td>
 							</tr>
 							<% }); %>
-							<!-- Group Subtotal Row -->
-							<tr class="subtotal-row">
-								<td colspan="5" style="text-align: right; font-weight: 600; color: var(--primary); background: var(--primary-light);">
-									Subtotal <%= item.group_name %>:
+							<!-- Block Subtotal Row -->
+							<tr class="subtotal-row <%= isAddon ? 'addon-subtotal-row' : '' %>">
+								<td colspan="5" style="text-align: right; font-weight: 600; color: <%= isAddon ? '#9a3412' : 'var(--primary)' %>; background: <%= isAddon ? '#fff7ed' : 'var(--primary-light)' %>;">
+									Subtotal <%= blockName %>:
 								</td>
-								<td style="text-align: right; font-weight: 700; color: var(--primary); background: var(--primary-light);">
+								<td style="text-align: right; font-weight: 700; color: <%= isAddon ? '#9a3412' : 'var(--primary)' %>; background: <%= isAddon ? '#fff7ed' : 'var(--primary-light)' %>;">
 									Rp <%= Math.round(groupSubtotal).toLocaleString('id-ID') %>
 								</td>
 							</tr>

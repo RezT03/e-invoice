@@ -57,7 +57,7 @@
 				<div class="form-section">
 					<h3>Daftar Barang / Jasa</h3>
 					<div id="itemsListEdit"></div>
-					<div style="display: flex; gap: 0.5rem; margin-top: 0.75rem;">
+					<div style="display: flex; gap: 0.5rem; margin-top: 0.75rem; flex-wrap: wrap;">
 						<button
 							type="button"
 							class="btn btn-primary"
@@ -65,6 +65,14 @@
 							onclick="addEditGroup()"
 						>
 							+ Tambah Group
+						</button>
+						<button
+							type="button"
+							class="btn btn-warning"
+							style="padding: 0.45rem 0.9rem; font-size: 0.85rem;"
+							onclick="addEditAddon()"
+						>
+							+ Tambah Add-on
 						</button>
 						<button
 							type="button"

@@ -55,16 +55,16 @@ function normalizeAccountBody(body) {
 	}
 }
 
-// Helper: hitung subtotal dari flat array maupun grouped array (backward compatible)
+// Helper: hitung subtotal dari flat/group/add-on array (backward compatible)
 function calculateSubtotal(items) {
   let total = 0
-  for (const item of items) {
-    if (item.is_group) {
+  for (const item of items || []) {
+    if (item?.is_group || item?.is_addon) {
       for (const sub of item.items || []) {
-        total += (sub.quantity || 0) * (sub.price || 0)
+        total += (Number(sub.quantity) || 0) * (Number(sub.price) || 0)
       }
     } else {
-      total += (item.quantity || 0) * (item.price || 0)
+      total += (Number(item?.quantity) || 0) * (Number(item?.price) || 0)
     }
   }
   return total
@@ -591,6 +591,124 @@ function flattenItemsForMerge(items) {
 	return rows
 }
 
+function normalizeLineItem(item) {
+	return {
+		description: item?.description || item?.name || "",
+		unit: item?.unit || "",
+		quantity: Number(item?.quantity || item?.qty || 0) || 0,
+		price: Number(item?.price || item?.unit_price || 0) || 0,
+	}
+}
+
+function normalizeGroupBlock(item, source) {
+	return {
+		is_group: true,
+		group_name: item?.group_name || source?.recipient_name || "Tanpa Nama",
+		source_invoice_id: source?.id || item?.source_invoice_id || null,
+		source_invoice_number:
+			source?.invoice_number || item?.source_invoice_number || null,
+		items: Array.isArray(item?.items)
+			? item.items.filter(Boolean).map(normalizeLineItem)
+			: [],
+	}
+}
+
+function normalizeAddonBlock(item, source) {
+	return {
+		is_addon: true,
+		addon_name: item?.addon_name || item?.group_name || "Add-on",
+		source_invoice_id: source?.id || item?.source_invoice_id || null,
+		source_invoice_number:
+			source?.invoice_number || item?.source_invoice_number || null,
+		items: Array.isArray(item?.items)
+			? item.items.filter(Boolean).map(normalizeLineItem)
+			: [],
+	}
+}
+
+function lineItemsTotal(items) {
+	return (items || []).reduce(
+		(sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.price) || 0),
+		0,
+	)
+}
+
+function blockTotal(block) {
+	return lineItemsTotal(block?.items || [])
+}
+
+function normalizeMergedBlocks(items) {
+	return parseInvoiceItems(items).map((item) => {
+		if (item?.is_addon) return normalizeAddonBlock(item, item)
+		if (item?.is_group) return normalizeGroupBlock(item, item)
+		return normalizeLineItem(item)
+	})
+}
+
+function mergedItemsTotal(items) {
+	let total = 0
+	for (const item of normalizeMergedBlocks(items)) {
+		if (item?.is_group || item?.is_addon) total += blockTotal(item)
+		else total += (Number(item.quantity) || 0) * (Number(item.price) || 0)
+	}
+	return Math.round(total * 100) / 100
+}
+
+// Bentuk blok-blok sumber untuk invoice gabungan.
+// - Item/group biasa digabung ke grup bernama penerima sumber (kompatibel lama).
+// - Add-on dipertahankan sebagai blok add-on sendiri agar tidak melebur ke grup.
+// Selisih diskon/pajak sumber dimasukkan sebagai baris penyesuaian agar total
+// invoice gabungan tetap akurat.
+function buildMergeBlocks(source) {
+	const sourceTotal = Number(source.total_amount) || 0
+	const rawItems = parseInvoiceItems(source.items || source.items_json)
+	const mainItems = []
+	const addonBlocks = []
+
+	for (const item of rawItems) {
+		if (!item) continue
+		if (item.is_addon) {
+			addonBlocks.push(normalizeAddonBlock(item, source))
+			continue
+		}
+		if (item.is_group) {
+			for (const sub of item.items || []) {
+				if (sub) mainItems.push(normalizeLineItem(sub))
+			}
+			continue
+		}
+		mainItems.push(normalizeLineItem(item))
+	}
+
+	const rowsSubtotal =
+		lineItemsTotal(mainItems) +
+		addonBlocks.reduce((sum, block) => sum + lineItemsTotal(block.items), 0)
+	const adjustment = Math.round((sourceTotal - rowsSubtotal) * 100) / 100
+	if (Math.abs(adjustment) >= 0.01) {
+		mainItems.push({
+			description: `Penyesuaian diskon/pajak (${source.invoice_number})`,
+			unit: "",
+			quantity: 1,
+			price: adjustment,
+		})
+	}
+
+	const blocks = []
+	// Selalu buat grup utama penerima agar item sumber tetap punya identitas.
+	// Jika sumber hanya add-on, grup utama tetap dibuat saat ada penyesuaian.
+	if (mainItems.length > 0 || addonBlocks.length === 0) {
+		blocks.push({
+			is_group: true,
+			group_name: source.recipient_name || "Tanpa Nama",
+			source_invoice_id: source.id,
+			items: mainItems,
+		})
+	}
+	blocks.push(...addonBlocks)
+
+	return { blocks, total: sourceTotal }
+}
+
 async function generateMergedInvoiceNumber() {
 	const now = new Date()
 	const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(
@@ -716,36 +834,9 @@ exports.mergeInvoices = async (req, res) => {
 		let totalAmount = 0
 
 		for (const source of rows) {
-			const sourceTotal = Number(source.total_amount) || 0
-			totalAmount += sourceTotal
-
-			const groupItems = flattenItemsForMerge(
-				parseInvoiceItems(source.items || source.items_json),
-			)
-
-			// Samakan subtotal grup dengan total invoice sumber. Selisih dari
-			// diskon/pajak dimasukkan sebagai baris penyesuaian agar nilai total
-			// invoice gabungan tetap akurat.
-			const rowsSubtotal = groupItems.reduce(
-				(sum, item) => sum + item.quantity * item.price,
-				0,
-			)
-			const adjustment = Math.round((sourceTotal - rowsSubtotal) * 100) / 100
-			if (Math.abs(adjustment) >= 0.01) {
-				groupItems.push({
-					description: `Penyesuaian diskon/pajak (${source.invoice_number})`,
-					unit: "",
-					quantity: 1,
-					price: adjustment,
-				})
-			}
-
-			mergedItems.push({
-				is_group: true,
-				group_name: source.recipient_name || "Tanpa Nama",
-				source_invoice_id: source.id,
-				items: groupItems,
-			})
+			const merged = buildMergeBlocks(source)
+			totalAmount = Math.round((totalAmount + merged.total) * 100) / 100
+			mergedItems.push(...merged.blocks)
 		}
 
 		connection = await db.getConnection()
@@ -795,6 +886,349 @@ exports.mergeInvoices = async (req, res) => {
 			)
 		} catch (err) {
 			if (err.code !== "ER_NO_SUCH_TABLE") throw err
+		}
+
+		await connection.commit()
+		connection.release()
+		connection = null
+
+		await syncInvoicePaymentStatus(mergedId)
+		res.redirect(`/admin/invoice/${mergedId}`)
+	} catch (error) {
+		if (connection) {
+			try {
+				await connection.rollback()
+			} catch (rollbackError) {
+				console.error("Merge rollback error:", rollbackError.message)
+			}
+			connection.release()
+		}
+		console.error("Merge invoices error:", error)
+		res.status(500).send("Terjadi kesalahan: " + error.message)
+	}
+}
+
+// ===================== TAMBAH INVOICE KE GABUNGAN =====================
+
+async function getMergeTarget(uuid) {
+	const [rows] = await db.execute(
+		`SELECT i.id, i.invoice_number, i.recipient_name, i.company_id,
+		        i.total_amount, i.invoice_date, i.due_date, i.items,
+		        i.document_type, i.merged_into_id, i.status,
+		        c.name AS company_name
+		 FROM invoices i
+		 JOIN companies c ON i.company_id = c.id
+		 WHERE i.id = ?`,
+		[uuid],
+	)
+	if (!rows.length) return null
+	return { ...rows[0], items: parseInvoiceItems(rows[0].items) }
+}
+
+async function countMergedSources(targetId) {
+	const [rows] = await db.execute(
+		"SELECT COUNT(*) AS total FROM invoices WHERE merged_into_id = ?",
+		[targetId],
+	)
+	return Number(rows[0] && rows[0].total) || 0
+}
+
+// Invoice yang masih bisa ditambahkan ke sebuah invoice gabungan: masih aktif,
+// bertipe invoice, dari perusahaan yang sama, dan bukan invoice gabungan lain.
+async function loadAddableSourceInvoices(companyId, targetId, ids) {
+	const conditions = [
+		"i.company_id = ?",
+		"i.id <> ?",
+		"i.document_type = 'invoice'",
+		"i.merged_into_id IS NULL",
+		"NOT EXISTS (SELECT 1 FROM invoices child WHERE child.merged_into_id = i.id)",
+	]
+	const params = [companyId, targetId]
+	if (Array.isArray(ids) && ids.length) {
+		conditions.push(`i.id IN (${ids.map(() => "?").join(",")})`)
+		params.push(...ids)
+	}
+	const [rows] = await db.execute(
+		`SELECT i.id, i.invoice_number, i.recipient_name, i.invoice_date,
+		        i.total_amount, i.status, i.items
+		 FROM invoices i
+		 WHERE ${conditions.join(" AND ")}
+		 ORDER BY i.invoice_date ASC, i.invoice_number ASC
+		 LIMIT 300`,
+		params,
+	)
+	return rows
+}
+
+function reorderBlocksBySourceIds(blocks, orderedIds) {
+	const order = new Map(orderedIds.map((id, index) => [String(id), index]))
+	return [...blocks].sort((a, b) => {
+		const aId = String(a?.source_invoice_id || "")
+		const bId = String(b?.source_invoice_id || "")
+		const aPos = order.has(aId) ? order.get(aId) : Number.MAX_SAFE_INTEGER
+		const bPos = order.has(bId) ? order.get(bId) : Number.MAX_SAFE_INTEGER
+		if (aPos !== bPos) return aPos - bPos
+		return 0
+	})
+}
+
+async function refreshMergedInvoiceState(connection, targetId, forcedStatus) {
+	const [sourceRows] = await connection.execute(
+		`SELECT id, invoice_number, recipient_name, total_amount, items, invoice_date
+		 FROM invoices
+		 WHERE merged_into_id = ?
+		 ORDER BY invoice_date ASC, invoice_number ASC, created_at ASC`,
+		[targetId],
+	)
+
+	const blocks = []
+	let totalAmount = 0
+	for (const source of sourceRows) {
+		const merged = buildMergeBlocks(source)
+		blocks.push(...merged.blocks)
+		totalAmount = Math.round((totalAmount + merged.total) * 100) / 100
+	}
+
+	const [paidRows] = await connection.execute(
+		"SELECT COALESCE(SUM(amount), 0) AS paid FROM payments WHERE invoice_id = ?",
+		[targetId],
+	)
+	const totalPaid = Number(paidRows[0] && paidRows[0].paid) || 0
+	const fullyPaid =
+		Math.round(totalAmount * 100) > 0 &&
+		Math.round(totalPaid * 100) >= Math.round(totalAmount * 100)
+
+	let statusSql = ""
+	const params = [JSON.stringify(blocks), totalAmount]
+	if (forcedStatus === "cancelled") {
+		statusSql = ", status = 'cancelled'"
+	} else if (fullyPaid) {
+		statusSql = ", status = 'paid', paid_date = COALESCE(paid_date, CURDATE())"
+	} else {
+		statusSql =
+			", status = CASE WHEN status = 'paid' THEN 'issued' ELSE status END, paid_date = CASE WHEN status = 'paid' THEN NULL ELSE paid_date END"
+	}
+
+	await connection.execute(
+		`UPDATE invoices
+		 SET items = ?, total_amount = ?${statusSql}, updated_at = NOW()
+		 WHERE id = ?`,
+		[...params, targetId],
+	)
+
+	return { sourceCount: sourceRows.length, totalAmount, totalPaid, fullyPaid }
+}
+
+async function renderAddSourcesPage(
+	res,
+	target,
+	{ selectedIds = [], error = null, status = 200 } = {},
+) {
+	const [candidates, sourceCount] = await Promise.all([
+		loadAddableSourceInvoices(target.company_id, target.id),
+		countMergedSources(target.id),
+	])
+	return res.status(status).render("pages/admin/invoice-add-sources", {
+		target: { ...target, source_count: sourceCount },
+		candidates,
+		selectedIds,
+		error,
+	})
+}
+
+// FORM: tambahkan invoice satuan ke invoice gabungan yang sudah ada.
+exports.showAddSourcesForm = async (req, res) => {
+	try {
+		const target = await getMergeTarget(req.params.uuid)
+		if (!target) {
+			return res
+				.status(404)
+				.render("pages/error", { message: "Invoice tidak ditemukan" })
+		}
+
+		const fail = (message, status = 400) =>
+			renderAddSourcesPage(res, target, {
+				selectedIds: parseIdList(req.query.ids),
+				error: message,
+				status,
+			})
+
+		if (target.merged_into_id) {
+			return fail("Invoice ini adalah arsip hasil penggabungan dan tidak bisa ditambahi invoice.")
+		}
+		if ((target.document_type || "invoice") !== "invoice") {
+			return fail("Hanya invoice yang bisa digabungkan.")
+		}
+		if (!(await countMergedSources(target.id))) {
+			return fail("Invoice ini belum memiliki invoice sumber gabungan.")
+		}
+
+		return renderAddSourcesPage(res, target, {
+			selectedIds: parseIdList(req.query.ids),
+		})
+	} catch (error) {
+		console.error("Show add sources form error:", error)
+		res.status(500).send("Terjadi kesalahan: " + error.message)
+	}
+}
+
+// PROSES: tambahkan sumber baru tanpa mengubah data utama invoice gabungan
+// (nomor, penerima, tanggal, share link, dan opsi PDF tetap).
+exports.addSourcesToMerged = async (req, res) => {
+	let connection
+	let target = null
+	try {
+		const { uuid } = req.params
+		const ids = parseIdList(req.body.invoice_ids)
+		target = await getMergeTarget(uuid)
+
+		if (!target) {
+			return res
+				.status(404)
+				.render("pages/error", { message: "Invoice tidak ditemukan" })
+		}
+
+		const fail = (message, status = 400) =>
+			renderAddSourcesPage(res, target, {
+				selectedIds: ids,
+				error: message,
+				status,
+			})
+
+		if (target.merged_into_id) {
+			return fail("Invoice ini adalah arsip hasil penggabungan dan tidak bisa ditambahi invoice.")
+		}
+		if ((target.document_type || "invoice") !== "invoice") {
+			return fail("Hanya invoice yang bisa digabungkan.")
+		}
+		if (!(await countMergedSources(target.id))) {
+			return fail("Invoice ini belum memiliki invoice sumber gabungan.")
+		}
+		if (!ids.length) {
+			return fail("Pilih minimal 1 invoice untuk ditambahkan.")
+		}
+		if (ids.includes(uuid)) {
+			return fail("Invoice gabungan tidak bisa ditambahkan ke dirinya sendiri.")
+		}
+
+		const candidates = await loadAddableSourceInvoices(
+			target.company_id,
+			target.id,
+			ids,
+		)
+		if (candidates.length !== ids.length) {
+			return fail(
+				"Ada invoice yang tidak bisa ditambahkan. Pastikan invoice masih aktif, bertipe invoice, dan berasal dari perusahaan yang sama.",
+			)
+		}
+
+		connection = await db.getConnection()
+		await connection.beginTransaction()
+
+		const [targetRows] = await connection.execute(
+			`SELECT id, company_id, items, total_amount, status, document_type, merged_into_id
+			 FROM invoices WHERE id = ? FOR UPDATE`,
+			[uuid],
+		)
+		const lockedTarget = targetRows[0]
+		if (!lockedTarget) {
+			throw new Error("Invoice gabungan tidak ditemukan.")
+		}
+		if (lockedTarget.merged_into_id) {
+			throw new Error("Invoice ini sudah menjadi arsip hasil penggabungan.")
+		}
+		if ((lockedTarget.document_type || "invoice") !== "invoice") {
+			throw new Error("Hanya invoice yang bisa digabungkan.")
+		}
+
+		const placeholders = ids.map(() => "?").join(",")
+
+		// Invoice gabungan lain tidak boleh ditambahkan ke gabungan ini.
+		const [parentRows] = await connection.execute(
+			`SELECT DISTINCT merged_into_id FROM invoices
+			 WHERE merged_into_id IN (${placeholders})`,
+			ids,
+		)
+		if (parentRows.length) {
+			throw new Error(
+				"Invoice gabungan lain tidak bisa ditambahkan. Pilih invoice satuan.",
+			)
+		}
+
+		const [sourceRows] = await connection.execute(
+			`SELECT id, invoice_number, recipient_name, total_amount, items
+			 FROM invoices
+			 WHERE id IN (${placeholders})
+			   AND company_id = ?
+			   AND document_type = 'invoice'
+			   AND merged_into_id IS NULL
+			 FOR UPDATE`,
+			[...ids, lockedTarget.company_id],
+		)
+		if (sourceRows.length !== ids.length) {
+			throw new Error(
+				"Sebagian invoice sudah berubah. Silakan muat ulang halaman dan coba lagi.",
+			)
+		}
+
+		// Tambahkan sumber baru tanpa mengubah struktur blok yang sudah ada.
+		// (blok lama tetap, blok sumber baru di-append di akhir)
+		const mergedItems = parseInvoiceItems(lockedTarget.items)
+		let totalAmount = Number(lockedTarget.total_amount) || 0
+		// totalAmount akan dihitung ulang dari blok final agar konsisten.
+		for (const source of sourceRows) {
+			const merged = buildMergeBlocks(source)
+			mergedItems.push(...merged.blocks)
+		}
+
+		const [archiveResult] = await connection.execute(
+			`UPDATE invoices
+			 SET merged_into_id = ?, archived_at = NOW()
+			 WHERE id IN (${placeholders}) AND merged_into_id IS NULL`,
+			[uuid, ...ids],
+		)
+		if (archiveResult.affectedRows !== ids.length) {
+			throw new Error("Sebagian invoice sudah berubah. Silakan ulangi proses.")
+		}
+
+		// Pembayaran sumber ikut pindah ke invoice gabungan.
+		try {
+			await connection.execute(
+				`UPDATE payments SET invoice_id = ?
+				 WHERE invoice_id IN (${placeholders})`,
+				[uuid, ...ids],
+			)
+		} catch (err) {
+			if (err.code !== "ER_NO_SUCH_TABLE") throw err
+		}
+
+		totalAmount = mergedItemsTotal(mergedItems)
+		await connection.execute(
+			`UPDATE invoices
+			 SET items = ?, total_amount = ?, updated_at = NOW()
+			 WHERE id = ?`,
+			[JSON.stringify(mergedItems), totalAmount, uuid],
+		)
+
+		// Sinkronkan status setelah total berubah / pembayaran pindah.
+		const [paidRows] = await connection.execute(
+			"SELECT COALESCE(SUM(amount), 0) AS paid FROM payments WHERE invoice_id = ?",
+			[uuid],
+		)
+		const totalPaid = Number(paidRows[0] && paidRows[0].paid) || 0
+		if (lockedTarget.status !== "cancelled") {
+			const fullyPaid = Math.round(totalPaid * 100) >= Math.round(totalAmount * 100) && Math.round(totalAmount * 100) > 0
+			if (fullyPaid) {
+				await connection.execute(
+					"UPDATE invoices SET status = 'paid', paid_date = COALESCE(paid_date, CURDATE()) WHERE id = ?",
+					[uuid],
+				)
+			} else if (lockedTarget.status === "paid") {
+				await connection.execute(
+					"UPDATE invoices SET status = 'issued', paid_date = NULL WHERE id = ?",
+					[uuid],
+				)
+			}
 		}
 
 		await connection.commit()
@@ -1254,6 +1688,180 @@ exports.savePdfOptions = async (req, res) => {
 		res.json({ success: true, selectedAccountIds: safeIds })
 	} catch (error) {
 		console.error("Save PDF options error:", error)
+		res.status(500).json({ success: false, error: error.message })
+	}
+}
+// Lepas satu invoice sumber dari invoice gabungan (restore arsip).
+// Struktur blok gabungan yang sudah ada dipertahankan; blok milik sumber yang
+// dilepas dihapus saja, lalu total/status dihitung ulang.
+exports.detachSourceFromMerged = async (req, res) => {
+	let connection
+	try {
+		const { uuid } = req.params
+		const sourceId = String(req.body.source_id || "").trim()
+		if (!sourceId) return res.status(400).json({ success: false, error: "source_id wajib diisi." })
+
+		connection = await db.getConnection()
+		await connection.beginTransaction()
+
+		const [targetRows] = await connection.execute(
+			`SELECT id, status, merged_into_id, document_type, items
+			 FROM invoices WHERE id = ? FOR UPDATE`,
+			[uuid],
+		)
+		const target = targetRows[0]
+		if (!target) throw new Error("Invoice gabungan tidak ditemukan.")
+		if (target.merged_into_id) throw new Error("Invoice ini adalah arsip, bukan invoice gabungan.")
+		if ((target.document_type || "invoice") !== "invoice") throw new Error("Bukan invoice.")
+
+		const [sourceRows] = await connection.execute(
+			`SELECT id, merged_into_id FROM invoices WHERE id = ? FOR UPDATE`,
+			[sourceId],
+		)
+		const source = sourceRows[0]
+		if (!source || String(source.merged_into_id) !== String(uuid)) {
+			throw new Error("Invoice sumber tidak ditemukan di gabungan ini.")
+		}
+
+		// Lepas sumber. Pembayaran tetap di invoice gabungan (riwayat pembayaran merge
+		// tidak dipetakan per-sumber); admin bisa sesuaikan manual bila perlu.
+		await connection.execute(
+			`UPDATE invoices
+			 SET merged_into_id = NULL, archived_at = NULL, updated_at = NOW()
+			 WHERE id = ? AND merged_into_id = ?`,
+			[sourceId, uuid],
+		)
+
+		const currentItems = parseInvoiceItems(target.items)
+		const remainingBlocks = currentItems.filter(
+			(b) => String(b?.source_invoice_id || "") !== String(sourceId),
+		)
+		const totalAmount = mergedItemsTotal(remainingBlocks)
+
+		const [paidRows] = await connection.execute(
+			"SELECT COALESCE(SUM(amount), 0) AS paid FROM payments WHERE invoice_id = ?",
+			[uuid],
+		)
+		const totalPaid = Number(paidRows[0] && paidRows[0].paid) || 0
+		const fullyPaid =
+			Math.round(totalPaid * 100) >= Math.round(totalAmount * 100) &&
+			Math.round(totalAmount * 100) > 0
+
+		let statusSql = ""
+		const params = [JSON.stringify(remainingBlocks), totalAmount]
+		if (target.status === "cancelled") {
+			statusSql = ", status = 'cancelled'"
+		} else if (fullyPaid) {
+			statusSql = ", status = 'paid', paid_date = COALESCE(paid_date, CURDATE())"
+		} else {
+			statusSql =
+				", status = CASE WHEN status = 'paid' THEN 'issued' ELSE status END, paid_date = CASE WHEN status = 'paid' THEN NULL ELSE paid_date END"
+		}
+		await connection.execute(
+			`UPDATE invoices
+			 SET items = ?, total_amount = ?${statusSql}, updated_at = NOW()
+			 WHERE id = ?`,
+			[...params, uuid],
+		)
+
+		const [countRows] = await connection.execute(
+			"SELECT COUNT(*) AS total FROM invoices WHERE merged_into_id = ?",
+			[uuid],
+		)
+
+		await connection.commit()
+		connection.release()
+		connection = null
+
+		res.json({
+			success: true,
+			sourceCount: Number(countRows[0]?.total || 0),
+			totalAmount,
+			totalPaid,
+			fullyPaid,
+		})
+	} catch (error) {
+		if (connection) {
+			try { await connection.rollback() } catch (_) {}
+			connection.release()
+		}
+		console.error("Detach source from merged error:", error)
+		res.status(500).json({ success: false, error: error.message })
+	}
+}
+
+// Ubah urutan blok (group/add-on) di invoice gabungan berdasarkan urutan source_invoice_id.
+exports.reorderMergedBlocks = async (req, res) => {
+	let connection
+	try {
+		const { uuid } = req.params
+		const order = parseIdList(req.body.order || req.body.source_ids || [])
+		if (!order.length) return res.status(400).json({ success: false, error: "Urutan kosong." })
+
+		connection = await db.getConnection()
+		await connection.beginTransaction()
+
+		const [targetRows] = await connection.execute(
+			`SELECT id, status, merged_into_id, items, document_type
+			 FROM invoices WHERE id = ? FOR UPDATE`,
+			[uuid],
+		)
+		const target = targetRows[0]
+		if (!target) throw new Error("Invoice gabungan tidak ditemukan.")
+		if (target.merged_into_id) throw new Error("Invoice ini adalah arsip, bukan invoice gabungan.")
+
+		const [sourceRows] = await connection.execute(
+			`SELECT id FROM invoices WHERE merged_into_id = ?
+			 ORDER BY invoice_date ASC, invoice_number ASC`,
+			[uuid],
+		)
+		const sourceIds = sourceRows.map((r) => String(r.id))
+		const sameSet =
+			sourceIds.length === order.length && sourceIds.every((id) => order.includes(String(id)))
+		if (!sameSet) throw new Error("Urutan tidak cocok dengan daftar sumber invoice gabungan.")
+
+		const blocks = normalizeMergedBlocks(target.items)
+		const ordered = reorderBlocksBySourceIds(blocks, order.map(String))
+		const totalAmount = mergedItemsTotal(ordered)
+
+		await connection.execute(
+			`UPDATE invoices SET items = ?, total_amount = ?, updated_at = NOW() WHERE id = ?`,
+			[JSON.stringify(ordered), totalAmount, uuid],
+		)
+
+		// Sync status berdasarkan total/pembayaran (konservatif).
+		const [paidRows] = await connection.execute(
+			"SELECT COALESCE(SUM(amount), 0) AS paid FROM payments WHERE invoice_id = ?",
+			[uuid],
+		)
+		const totalPaid = Number(paidRows[0] && paidRows[0].paid) || 0
+		if (target.status !== "cancelled") {
+			const fullyPaid =
+				Math.round(totalPaid * 100) >= Math.round(totalAmount * 100) &&
+				Math.round(totalAmount * 100) > 0
+			if (fullyPaid) {
+				await connection.execute(
+					"UPDATE invoices SET status='paid', paid_date=COALESCE(paid_date,CURDATE()) WHERE id=?",
+					[uuid],
+				)
+			} else if (target.status === "paid") {
+				await connection.execute(
+					"UPDATE invoices SET status='issued', paid_date=NULL WHERE id=?",
+					[uuid],
+				)
+			}
+		}
+
+		await connection.commit()
+		connection.release()
+		connection = null
+		res.json({ success: true, totalAmount })
+	} catch (error) {
+		if (connection) {
+			try { await connection.rollback() } catch (_) {}
+			connection.release()
+		}
+		console.error("Reorder merged blocks error:", error)
 		res.status(500).json({ success: false, error: error.message })
 	}
 }

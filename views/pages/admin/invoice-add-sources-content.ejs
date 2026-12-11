@@ -1,0 +1,126 @@
+<div class="history-container merge-page">
+	<div class="merge-page-header">
+		<div class="merge-page-heading">
+			<h2 class="merge-page-title">
+				<i class="fa-solid fa-file-circle-plus"></i> Tambah Invoice ke Gabungan
+			</h2>
+			<p class="merge-page-subtitle">
+				Tambahkan invoice satuan yang belum masuk ke invoice gabungan. Data utama invoice gabungan tidak akan berubah.
+			</p>
+		</div>
+		<a href="/admin/invoice/<%= target.id %>" class="btn btn-secondary">
+			<i class="fa-solid fa-arrow-left"></i> Kembali
+		</a>
+	</div>
+
+	<% if (typeof error !== 'undefined' && error) { %>
+	<div class="merge-alert">
+		<i class="fa-solid fa-circle-exclamation"></i>
+		<span><%= error %></span>
+	</div>
+	<% } %>
+
+	<div class="merge-target-card">
+		<div class="merge-target-main">
+			<span class="merge-target-label">Invoice Gabungan</span>
+			<a href="/admin/invoice/<%= target.id %>" class="merge-target-number">
+				<%= target.invoice_number %>
+			</a>
+			<div class="merge-target-meta">
+				<span><i class="fa-regular fa-user"></i> <%= target.recipient_name || 'Nama penerima belum diisi' %></span>
+				<span>
+					<i class="fa-regular fa-calendar"></i>
+					<%= new Date(target.invoice_date).toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }) %>
+				</span>
+				<span><i class="fa-solid fa-layer-group"></i> <%= target.source_count || 0 %> invoice sumber</span>
+				<span><i class="fa-solid fa-money-bill-wave"></i> Rp <%= Math.round(Number(target.total_amount) || 0).toLocaleString('id-ID') %></span>
+			</div>
+		</div>
+		<div class="merge-target-note">
+			<i class="fa-solid fa-lock"></i>
+			Nomor invoice, nama penerima, tanggal, share link, dan opsi PDF tetap.
+		</div>
+	</div>
+
+	<form method="POST" action="/admin/invoice/<%= target.id %>/add-sources" class="merge-card">
+		<div class="merge-card-header">
+			<div>
+				<h3>Pilih Invoice Satuan</h3>
+				<p>Hanya invoice aktif dari perusahaan yang sama yang bisa ditambahkan.</p>
+			</div>
+			<span class="merge-selection-summary" id="sourceSelectionSummary">Belum ada invoice dipilih</span>
+		</div>
+
+		<% if (candidates && candidates.length) { %>
+		<div class="table-container merge-table-wrapper">
+			<table class="items-table merge-candidate-table">
+				<thead>
+					<tr>
+						<th class="merge-check-cell">
+							<input type="checkbox" id="selectAllSources" title="Pilih semua invoice" />
+						</th>
+						<th>No. Invoice</th>
+						<th>Penerima</th>
+						<th>Tanggal</th>
+						<th class="text-right">Total</th>
+						<th class="text-center">Status</th>
+					</tr>
+				</thead>
+				<tbody>
+					<% candidates.forEach((candidate) => { 
+						const isSelected = selectedIds.includes(candidate.id);
+					%>
+					<tr class="<%= isSelected ? 'is-selected' : '' %>">
+						<td class="merge-check-cell">
+							<input
+								type="checkbox"
+								class="source-select"
+								name="invoice_ids"
+								value="<%= candidate.id %>"
+								data-amount="<%= Number(candidate.total_amount) || 0 %>"
+								<%= isSelected ? 'checked' : '' %>
+							/>
+						</td>
+						<td class="merge-invoice-number"><%= candidate.invoice_number %></td>
+						<td><%= candidate.recipient_name || '-' %></td>
+						<td class="merge-date">
+							<%= new Date(candidate.invoice_date).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) %>
+						</td>
+						<td class="text-right merge-amount">
+							Rp <%= Math.round(Number(candidate.total_amount) || 0).toLocaleString('id-ID') %>
+						</td>
+						<td class="text-center">
+							<span class="badge status-<%= candidate.status %>">
+								<%= String(candidate.status || '-').toUpperCase() %>
+							</span>
+						</td>
+					</tr>
+					<% }) %>
+				</tbody>
+			</table>
+		</div>
+
+		<div class="merge-form-footer">
+			<div class="merge-selection-total">
+				Total dipilih: <strong id="sourceSelectionAmount">Rp 0</strong>
+			</div>
+			<div class="merge-form-actions">
+				<a href="/admin/invoice/<%= target.id %>" class="btn btn-secondary">Batal</a>
+				<button type="submit" class="btn btn-primary" id="btnAddSources" disabled>
+					<i class="fa-solid fa-plus"></i> Tambahkan ke Gabungan
+				</button>
+			</div>
+		</div>
+		<% } else { %>
+		<div class="merge-empty-state">
+			<i class="fa-regular fa-folder-open"></i>
+			<p>Tidak ada invoice satuan yang bisa ditambahkan saat ini.</p>
+			<p class="merge-empty-hint">
+				Invoice baru akan muncul di sini setelah dibuat. Invoice yang sudah menjadi arsip atau sudah tergabung tidak ditampilkan.
+			</p>
+		</div>
+		<% } %>
+	</form>
+</div>
+
+<script src="/js/invoice-add-sources.js?v=<%= assetVersion %>"></script>

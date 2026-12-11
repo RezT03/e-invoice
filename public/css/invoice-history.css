@@ -237,6 +237,154 @@
 	}
 }
 
+/* ============================================================
+   Header daftar invoice + status merge/arsip
+   ============================================================ */
+
+.history-page-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: flex-start;
+	gap: 1rem;
+	flex-wrap: wrap;
+	margin-bottom: 1.5rem;
+}
+
+.history-page-heading {
+	min-width: 0;
+}
+
+.history-page-title {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	font-size: 1.35rem;
+	font-weight: 700;
+	color: var(--text);
+	margin-bottom: 0.2rem;
+	letter-spacing: -0.3px;
+}
+
+.history-page-title i {
+	color: var(--primary);
+}
+
+.history-page-subtitle {
+	color: var(--text-muted);
+	font-size: 0.85rem;
+}
+
+.history-page-actions {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 0.45rem;
+}
+
+.history-action-buttons {
+	display: flex;
+	gap: 0.5rem;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+}
+
+.history-action-buttons .btn {
+	font-size: 0.88rem;
+	padding: 0.55rem 1.1rem;
+}
+
+.merge-selection-info {
+	font-size: 0.78rem;
+	color: var(--text-muted);
+}
+
+.merge-selection-info.is-ready {
+	color: var(--primary);
+	font-weight: 600;
+}
+
+.invoice-number-link {
+	color: var(--primary);
+	font-weight: 600;
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+
+.invoice-number-link:hover {
+	text-decoration: underline;
+}
+
+.invoice-badges {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0.2rem;
+	margin-top: 0.25rem;
+}
+
+.invoice-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	padding: 0.18rem 0.5rem;
+	border-radius: 999px;
+	font-size: 0.68rem;
+	font-weight: 600;
+	line-height: 1.4;
+	white-space: nowrap;
+}
+
+.invoice-badge--archive {
+	background: #fff7ed;
+	color: #c2410c;
+}
+
+.invoice-badge--merged {
+	background: var(--primary-light);
+	color: var(--primary);
+}
+
+.merged-into-note {
+	font-size: 0.72rem;
+	color: var(--text-muted);
+	line-height: 1.4;
+}
+
+.merged-into-note a {
+	color: var(--primary);
+	text-decoration: none;
+}
+
+.merged-into-note a:hover {
+	text-decoration: underline;
+}
+
+.history-page-actions .btn:disabled,
+.history-action-buttons .btn:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+@media (max-width: 768px) {
+	.history-page-header {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
+	.history-page-actions {
+		align-items: stretch;
+	}
+
+	.history-action-buttons {
+		justify-content: flex-start;
+	}
+
+	.history-action-buttons .btn {
+		flex: 1 1 180px;
+		justify-content: center;
+	}
+}
+
 @media (max-width: 768px) {
 	.history-container {
 		padding: 1rem;

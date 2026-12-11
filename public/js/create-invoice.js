@@ -247,19 +247,67 @@ function copyGroup(btn) {
 	updateSummary()
 }
 
+// ===================== ADD-ON MANAGEMENT =====================
+
+let addonCounter = 0
+
+function addAddon() {
+	const container = document.getElementById("itemsContainer")
+	if (!container) return
+
+	addonCounter++
+	const addonId = "addon_" + addonCounter
+
+	const addonDiv = document.createElement("div")
+	addonDiv.className = "addon-container"
+	addonDiv.dataset.addonId = addonId
+
+	addonDiv.innerHTML = `
+    <div class="addon-header">
+      <span class="addon-badge"><i class="fa-solid fa-puzzle-piece"></i> Add-on</span>
+      <input 
+        type="text" 
+        class="addon-name-input" 
+        placeholder="Contoh: Transportasi / Biaya Tambahan" 
+        onchange="updateItems()"
+        oninput="updateItems()"
+      >
+      <button type="button" class="btn-remove-group btn-remove-addon" onclick="removeAddon(this)"><i class="fa-solid fa-trash"></i> Hapus Add-on</button>
+    </div>
+    <div class="addon-items-container group-items-container" id="${addonId}_items"></div>
+    <div class="addon-footer">
+      <button type="button" class="btn-add" onclick="addItem('${addonId}', 'addon')">+ Tambah Item</button>
+    </div>
+  `
+
+	container.appendChild(addonDiv)
+	addItem(addonId, "addon")
+	updateItems()
+}
+
+function removeAddon(btn) {
+	const addonDiv = btn.closest(".addon-container")
+	if (addonDiv) {
+		addonDiv.remove()
+		updateItems()
+		updateSummary()
+	}
+}
+
 // ===================== ITEM MANAGEMENT =====================
 
-function addItem(groupId) {
+function addItem(groupId, containerType) {
 	let container
 
 	if (groupId) {
 		container = document.getElementById(groupId + "_items")
 		if (!container) {
-			// Try finding by data-group-id
-			const groupDiv = document.querySelector(
-				`[data-group-id="${groupId}"]`,
+			const block = document.querySelector(
+				`[data-group-id="${groupId}"], [data-addon-id="${groupId}"]`,
 			)
-			if (groupDiv) container = groupDiv.querySelector(".group-items-container")
+			if (block) {
+				container = block.querySelector(".group-items-container, .addon-items-container")
+			}
 		}
 	} else {
 		container = document.getElementById("itemsContainer")
@@ -426,6 +474,22 @@ function updateItems() {
 				group_name: groupName,
 				items: groupItems,
 			})
+		} else if (node.classList.contains("addon-container")) {
+			// Add-on: blok terpisah yang tidak melebur ke group saat merge
+			const addonNameInput = node.querySelector(".addon-name-input")
+			const addonName = addonNameInput ? addonNameInput.value.trim() : ""
+			const addonItems = []
+
+			node.querySelectorAll(".item-row").forEach((row) => {
+				const itemData = extractItemData(row)
+				if (itemData) addonItems.push(itemData)
+			})
+
+			result.push({
+				is_addon: true,
+				addon_name: addonName,
+				items: addonItems,
+			})
 		} else if (node.classList.contains("item-row")) {
 			// It's a flat item
 			const itemData = extractItemData(node)
@@ -463,7 +527,7 @@ function extractItemData(row) {
 function calculateSubtotal(items) {
 	let total = 0
 	for (const item of items || []) {
-		if (item.is_group) {
+		if (item && (item.is_group || item.is_addon)) {
 			for (const sub of item.items || []) {
 				total += (sub.quantity || 0) * (sub.price || 0)
 			}

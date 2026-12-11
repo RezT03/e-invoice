@@ -130,6 +130,7 @@ document.addEventListener("DOMContentLoaded", () => {
 			mergeInfo.textContent = count
 				? `${count} invoice dipilih`
 				: "Pilih minimal 2 invoice untuk digabungkan"
+			mergeInfo.classList.toggle("is-ready", count >= 2)
 		}
 		if (selectAll) {
 			const boxes = mergeBoxes()

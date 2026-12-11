@@ -1,0 +1,437 @@
+/* ============================================================
+   Merge invoice & tambah invoice ke gabungan
+   ============================================================ */
+
+.merge-page {
+	width: 100%;
+	max-width: 1080px;
+	margin: 0 auto;
+}
+
+.merge-page-header {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 1rem;
+	flex-wrap: wrap;
+	margin-bottom: 1.5rem;
+}
+
+.merge-page-heading {
+	min-width: 0;
+	flex: 1 1 320px;
+}
+
+.merge-page-title {
+	display: flex;
+	align-items: center;
+	gap: 0.55rem;
+	font-size: 1.35rem;
+	font-weight: 700;
+	color: var(--text);
+	margin-bottom: 0.25rem;
+	letter-spacing: -0.3px;
+}
+
+.merge-page-title i {
+	color: var(--primary);
+}
+
+.merge-page-subtitle {
+	color: var(--text-muted);
+	font-size: 0.85rem;
+	line-height: 1.55;
+	max-width: 680px;
+}
+
+.merge-alert {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.55rem;
+	background: var(--secondary-light);
+	color: #b91c1c;
+	border-left: 4px solid var(--secondary);
+	padding: 0.8rem 1rem;
+	border-radius: var(--radius-sm);
+	margin-bottom: 1rem;
+	font-size: 0.88rem;
+	line-height: 1.5;
+}
+
+.merge-alert i {
+	margin-top: 0.2rem;
+}
+
+/* Ringkasan invoice gabungan yang sedang ditambahi */
+.merge-target-card {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 1rem;
+	flex-wrap: wrap;
+	background: var(--white);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	box-shadow: var(--shadow-sm);
+	padding: 1.1rem 1.25rem;
+	margin-bottom: 1rem;
+}
+
+.merge-target-main {
+	min-width: 0;
+	flex: 1 1 420px;
+}
+
+.merge-target-label {
+	display: block;
+	font-size: 0.72rem;
+	font-weight: 600;
+	color: var(--text-muted);
+	text-transform: uppercase;
+	letter-spacing: 0.5px;
+	margin-bottom: 0.2rem;
+}
+
+.merge-target-number {
+	display: inline-block;
+	color: var(--primary);
+	font-size: 1.1rem;
+	font-weight: 700;
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+
+.merge-target-number:hover {
+	text-decoration: underline;
+}
+
+.merge-target-meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem 1rem;
+	margin-top: 0.45rem;
+}
+
+.merge-target-meta span {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	color: var(--text-muted);
+	font-size: 0.82rem;
+}
+
+.merge-target-meta i {
+	color: var(--primary);
+	font-size: 0.78rem;
+}
+
+.merge-target-note {
+	flex: 0 1 280px;
+	display: flex;
+	align-items: flex-start;
+	gap: 0.45rem;
+	padding: 0.65rem 0.8rem;
+	background: var(--bg);
+	border: 1px solid var(--border-light);
+	border-radius: var(--radius-sm);
+	color: var(--text-muted);
+	font-size: 0.78rem;
+	line-height: 1.5;
+}
+
+.merge-target-note i {
+	margin-top: 0.15rem;
+	color: var(--primary);
+}
+
+/* Kartu form */
+.merge-card {
+	background: var(--white);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	box-shadow: var(--shadow-sm);
+	padding: 1.25rem 1.5rem;
+	margin-bottom: 1rem;
+}
+
+.merge-card-header {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 0.75rem;
+	flex-wrap: wrap;
+	margin-bottom: 1rem;
+}
+
+.merge-card-header h3 {
+	font-size: 0.98rem;
+	font-weight: 600;
+	color: var(--text);
+	margin-bottom: 0.2rem;
+}
+
+.merge-card-header p {
+	color: var(--text-muted);
+	font-size: 0.82rem;
+	line-height: 1.5;
+}
+
+.merge-selection-summary {
+	display: inline-flex;
+	align-items: center;
+	padding: 0.32rem 0.7rem;
+	border-radius: 999px;
+	background: var(--primary-light);
+	color: var(--primary);
+	font-size: 0.78rem;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+/* Tabel pilihan invoice */
+.merge-table-wrapper {
+	border: 1px solid var(--border-light);
+	border-radius: var(--radius-sm);
+}
+
+.merge-candidate-table {
+	margin-top: 0;
+	min-width: 680px;
+}
+
+.merge-candidate-table thead {
+	background: var(--bg);
+}
+
+.merge-candidate-table th {
+	padding: 0.65rem 0.8rem;
+	white-space: nowrap;
+}
+
+.merge-candidate-table td {
+	padding: 0.7rem 0.8rem;
+	vertical-align: middle;
+}
+
+.merge-candidate-table tbody tr.is-selected td {
+	background: #f2f7ff;
+}
+
+.merge-check-cell {
+	width: 44px;
+	text-align: center;
+	vertical-align: middle;
+}
+
+.merge-check-cell input[type="checkbox"] {
+	width: 16px;
+	height: 16px;
+	cursor: pointer;
+	accent-color: var(--primary);
+	vertical-align: middle;
+}
+
+.merge-invoice-number {
+	font-weight: 600;
+	color: var(--text);
+	overflow-wrap: anywhere;
+}
+
+.merge-date {
+	color: var(--text-muted);
+	font-size: 0.84rem;
+	white-space: nowrap;
+}
+
+.merge-amount {
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.merge-page .text-right {
+	text-align: right;
+}
+
+.merge-page .text-center {
+	text-align: center;
+}
+
+/* Footer pilihan */
+.merge-form-footer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	flex-wrap: wrap;
+	margin-top: 1rem;
+	padding-top: 1rem;
+	border-top: 1px solid var(--border-light);
+}
+
+.merge-selection-total {
+	color: var(--text-muted);
+	font-size: 0.88rem;
+}
+
+.merge-selection-total strong {
+	color: var(--primary);
+	font-size: 1rem;
+}
+
+.merge-form-actions {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+	flex-wrap: wrap;
+}
+
+.merge-empty-state {
+	padding: 2.5rem 1rem;
+	text-align: center;
+	color: var(--text-muted);
+}
+
+.merge-empty-state > i {
+	font-size: 2.2rem;
+	opacity: 0.35;
+	margin-bottom: 0.5rem;
+}
+
+.merge-empty-state p {
+	font-size: 0.9rem;
+}
+
+.merge-empty-hint {
+	font-size: 0.8rem !important;
+	max-width: 520px;
+	margin: 0.35rem auto 0;
+	line-height: 1.5;
+}
+
+/* Form merge invoice baru */
+.merge-form-grid {
+	display: grid;
+	gap: 1rem;
+}
+
+.merge-field {
+	display: flex;
+	flex-direction: column;
+	gap: 0.35rem;
+	min-width: 0;
+}
+
+.merge-field label {
+	font-size: 0.8rem;
+	font-weight: 600;
+	color: var(--text-muted);
+}
+
+.merge-field input {
+	width: 100%;
+	padding: 0.62rem 0.8rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	font-size: 0.9rem;
+	font-family: inherit;
+	color: var(--text);
+	background: var(--white);
+	transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.merge-field input:focus {
+	outline: none;
+	border-color: var(--primary);
+	box-shadow: 0 0 0 3px rgba(3, 86, 252, 0.08);
+}
+
+.merge-field input::placeholder {
+	color: #b0b8c9;
+}
+
+.merge-field-row {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 1rem;
+}
+
+.merge-field-hint {
+	color: var(--text-muted);
+	font-size: 0.76rem;
+	line-height: 1.45;
+	margin: 0;
+}
+
+.merge-note {
+	color: var(--text-muted);
+	font-size: 0.82rem;
+	line-height: 1.55;
+	margin-bottom: 1rem;
+}
+
+.merge-form-actions {
+	margin-top: 1rem;
+}
+
+/* Tabel sumber pada form merge baru */
+.merge-source-table .merge-total-row td {
+	background: var(--bg);
+	border-top: 2px solid var(--primary);
+	font-weight: 700;
+}
+
+.merge-source-table .merge-total-row td:last-child {
+	color: var(--primary);
+}
+
+@media (max-width: 768px) {
+	.merge-page {
+		max-width: none;
+	}
+
+	.merge-page-header,
+	.merge-card-header {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
+	.merge-selection-summary {
+		align-self: flex-start;
+	}
+
+	.merge-target-card {
+		padding: 1rem;
+	}
+
+	.merge-target-note {
+		flex-basis: 100%;
+	}
+
+	.merge-card {
+		padding: 1rem;
+	}
+
+	.merge-form-footer {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
+	.merge-form-actions {
+		width: 100%;
+	}
+
+	.merge-form-actions .btn {
+		flex: 1 1 160px;
+		justify-content: center;
+	}
+
+	.merge-field-row {
+		grid-template-columns: 1fr;
+	}
+}
+
+@media (max-width: 480px) {
+	.merge-page-title {
+		font-size: 1.15rem;
+	}
+}

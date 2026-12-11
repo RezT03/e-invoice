@@ -1,52 +1,60 @@
-<div class="history-container" style="max-width: 920px;">
-	<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 0.75rem;">
-		<div>
-			<h2 style="font-size: 1.35rem; font-weight: 700; color: var(--text); margin-bottom: 0.2rem;">
+<div class="history-container merge-page">
+	<div class="merge-page-header">
+		<div class="merge-page-heading">
+			<h2 class="merge-page-title">
 				<i class="fa-solid fa-object-group"></i> Gabungkan Invoice
 			</h2>
-			<p style="color: var(--text-muted); font-size: 0.85rem;">
-				<%= invoices.length %> invoice akan digabung menjadi satu dokumen.
+			<p class="merge-page-subtitle">
+				<%= invoices.length %> invoice akan digabung menjadi satu dokumen. Invoice sumber masuk ke arsip dan tidak dihitung lagi dalam total/statistik.
 			</p>
 		</div>
-		<a href="/admin/invoice/history?document_type=invoice" class="btn btn-secondary" style="font-size: 0.88rem; padding: 0.55rem 1.1rem;">
-			Batal
+		<a href="/admin/invoice/history?document_type=invoice" class="btn btn-secondary">
+			<i class="fa-solid fa-arrow-left"></i> Batal
 		</a>
 	</div>
 
 	<% if (typeof error !== 'undefined' && error) { %>
-	<div style="background: #fff0f2; color: #b91c1c; border-left: 4px solid #fc032d; padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem; font-size: 0.88rem;">
-		<i class="fa-solid fa-circle-exclamation"></i> <%= error %>
+	<div class="merge-alert">
+		<i class="fa-solid fa-circle-exclamation"></i>
+		<span><%= error %></span>
 	</div>
 	<% } %>
 
-	<div class="detail-card" style="margin-bottom: 1rem;">
-		<h3 style="margin-bottom: 0.75rem;">Invoice Sumber</h3>
-		<div class="table-container">
-			<table class="items-table">
+	<div class="merge-card">
+		<div class="merge-card-header">
+			<div>
+				<h3>Invoice Sumber</h3>
+				<p>Nama penerima setiap invoice sumber otomatis menjadi nama grup.</p>
+			</div>
+		</div>
+		<div class="table-container merge-table-wrapper">
+			<table class="items-table merge-candidate-table merge-source-table">
 				<thead>
 					<tr>
-						<th style="width: 40px; text-align: center;">No</th>
+						<th style="width: 48px;" class="text-center">No</th>
 						<th>No. Invoice</th>
 						<th>Penerima</th>
 						<th>Tanggal</th>
-						<th style="text-align: right;">Total</th>
+						<th class="text-right">Total</th>
 					</tr>
 				</thead>
 				<tbody>
 					<% invoices.forEach((inv, index) => { %>
 					<tr>
-						<td style="text-align: center; color: var(--text-muted);"><%= index + 1 %></td>
-						<td style="font-weight: 600;"><%= inv.invoice_number %></td>
-						<td><%= inv.recipient_name %></td>
-						<td><%= new Date(inv.invoice_date).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) %></td>
-						<td style="text-align: right; font-weight: 600;">
+						<td class="text-center merge-date"><%= index + 1 %></td>
+						<td class="merge-invoice-number"><%= inv.invoice_number %></td>
+						<td><%= inv.recipient_name || '-' %></td>
+						<td class="merge-date">
+							<%= new Date(inv.invoice_date).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) %>
+						</td>
+						<td class="text-right merge-amount">
 							Rp <%= Math.round(Number(inv.total_amount) || 0).toLocaleString('id-ID') %>
 						</td>
 					</tr>
 					<% }) %>
-					<tr style="border-top: 2px solid var(--primary); background: var(--bg);">
-						<td colspan="4" style="text-align: right; font-weight: 700;">Total Invoice Gabungan:</td>
-						<td style="text-align: right; font-weight: 700; color: var(--primary);">
+					<tr class="merge-total-row">
+						<td colspan="4" class="text-right">Total Invoice Gabungan:</td>
+						<td class="text-right">
 							Rp <%= Math.round(Number(total) || 0).toLocaleString('id-ID') %>
 						</td>
 					</tr>
@@ -55,20 +63,19 @@
 		</div>
 	</div>
 
-	<form method="POST" action="/admin/invoice/merge" class="detail-card">
+	<form method="POST" action="/admin/invoice/merge" class="merge-card">
 		<input type="hidden" name="invoice_ids" value="<%= invoices.map(inv => inv.id).join(',') %>" />
 
-		<h3 style="margin-bottom: 0.35rem;">Data Invoice Gabungan</h3>
-		<p style="color: var(--text-muted); font-size: 0.82rem; margin-bottom: 0.85rem;">
-			Nama setiap invoice sumber (nama penerima) otomatis menjadi nama grup. Nama penerima
-			invoice gabungan dikosongkan secara default agar Anda dapat menentukannya di sini atau
-			melalui menu Edit Invoice nanti. Invoice sumber akan masuk ke arsip dan tidak dihitung
-			lagi dalam total/statistik.
-		</p>
-
-		<div style="display: grid; gap: 0.75rem;">
+		<div class="merge-card-header">
 			<div>
-				<label for="mergeInvoiceNumber" style="display: block; font-size: 0.82rem; font-weight: 600; margin-bottom: 0.25rem;">Nomor Invoice Gabungan</label>
+				<h3>Data Invoice Gabungan</h3>
+				<p>Nama penerima invoice gabungan boleh dikosongkan dan dilengkapi nanti melalui Edit Invoice.</p>
+			</div>
+		</div>
+
+		<div class="merge-form-grid">
+			<div class="merge-field">
+				<label for="mergeInvoiceNumber">Nomor Invoice Gabungan</label>
 				<input
 					type="text"
 					id="mergeInvoiceNumber"
@@ -76,11 +83,10 @@
 					value="<%= suggestedNumber %>"
 					maxlength="100"
 					required
-					style="width: 100%;"
 				/>
 			</div>
-			<div>
-				<label for="mergeRecipientName" style="display: block; font-size: 0.82rem; font-weight: 600; margin-bottom: 0.25rem;">Nama Penerima Invoice Gabungan (opsional)</label>
+			<div class="merge-field">
+				<label for="mergeRecipientName">Nama Penerima Invoice Gabungan (opsional)</label>
 				<input
 					type="text"
 					id="mergeRecipientName"
@@ -88,25 +94,24 @@
 					value="<%= typeof recipientName !== 'undefined' ? recipientName : '' %>"
 					maxlength="255"
 					placeholder="Kosongkan jika ingin diisi nanti"
-					style="width: 100%;"
 				/>
-				<p style="color: var(--text-muted); font-size: 0.76rem; margin: 0.25rem 0 0;">
-					Default kosong. Nama grup tetap diambil dari nama penerima masing-masing invoice sumber.
+				<p class="merge-field-hint">
+					Nama grup tetap diambil dari nama penerima masing-masing invoice sumber.
 				</p>
 			</div>
-			<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
-				<div>
-					<label for="mergeInvoiceDate" style="display: block; font-size: 0.82rem; font-weight: 600; margin-bottom: 0.25rem;">Tanggal Invoice</label>
-					<input type="date" id="mergeInvoiceDate" name="invoice_date" value="<%= today %>" required style="width: 100%;" />
+			<div class="merge-field-row">
+				<div class="merge-field">
+					<label for="mergeInvoiceDate">Tanggal Invoice</label>
+					<input type="date" id="mergeInvoiceDate" name="invoice_date" value="<%= today %>" required />
 				</div>
-				<div>
-					<label for="mergeDueDate" style="display: block; font-size: 0.82rem; font-weight: 600; margin-bottom: 0.25rem;">Jatuh Tempo (opsional)</label>
-					<input type="date" id="mergeDueDate" name="due_date" style="width: 100%;" />
+				<div class="merge-field">
+					<label for="mergeDueDate">Jatuh Tempo (opsional)</label>
+					<input type="date" id="mergeDueDate" name="due_date" />
 				</div>
 			</div>
 		</div>
 
-		<div style="display: flex; gap: 0.6rem; margin-top: 1rem; flex-wrap: wrap;">
+		<div class="merge-form-actions">
 			<button type="submit" class="btn btn-primary">
 				<i class="fa-solid fa-object-group"></i> Gabungkan &amp; Arsipkan Sumber
 			</button>

@@ -70,7 +70,7 @@ module.exports = async function (invoice, baseUrl) {
 			function calculateSubtotal(items) {
 				let total = 0
 				for (const item of items || []) {
-					if (item.is_group) {
+					if (item?.is_group || item?.is_addon) {
 						for (const sub of item.items || []) {
 							total += (sub.quantity || sub.qty || 0) * (sub.price || sub.unit_price || 0)
 						}
@@ -150,10 +150,14 @@ module.exports = async function (invoice, baseUrl) {
 					isGrandTotal = false,
 					zebra = false,
 					rowHeight = 22,
+					fill = null,
+					textColor: textColorOverride = null,
 				} = options
 
 				// Background
-				if (isHeader) {
+				if (fill) {
+					doc.rect(MARGIN, y, CONTENT_WIDTH, rowHeight).fill(fill)
+				} else if (isHeader) {
 					doc.rect(MARGIN, y, CONTENT_WIDTH, rowHeight).fill("#eeeeee")
 				} else if (isGroupHeader) {
 					doc.rect(MARGIN, y, CONTENT_WIDTH, rowHeight).fill(COLOR_GROUP_HEADER)
@@ -171,6 +175,7 @@ module.exports = async function (invoice, baseUrl) {
 				if (isGroupHeader) textColor = "#ffffff"
 				if (isGroupSubtotal) textColor = COLOR_PRIMARY
 				if (isGrandTotal) textColor = COLOR_PRIMARY
+				if (textColorOverride) textColor = textColorOverride
 
 				doc.fillColor(textColor)
 
@@ -306,47 +311,50 @@ module.exports = async function (invoice, baseUrl) {
 			const grandSubtotal = calculateSubtotal(items)
 
 			for (const item of items) {
-				if (item.is_group) {
-					// Group header row
+				if (item.is_group || item.is_addon) {
+					const isAddon = !!item.is_addon
+					const blockName = isAddon
+						? (item.addon_name || item.group_name || "Add-on")
+						: (item.group_name || "")
+					const label = isAddon ? `  Add-on: ${blockName}` : `  ${blockName}`
+
+					// Group/add-on header row
 					y = ensureSpace(24, y)
 					y = drawTableRow(y, [
-						{ x: col.no.x, w: CONTENT_WIDTH, text: `  ${item.group_name || ""}`, align: "left" },
-					], { isGroupHeader: true, rowHeight: 20 })
+						{ x: col.no.x, w: CONTENT_WIDTH, text: label, align: "left" },
+					], { isGroupHeader: true, rowHeight: 20, fill: isAddon ? "#92400e" : PRIMARY })
 
-					// Group items
-					let groupSubtotal = 0
-					const groupItems = item.items || []
+					let blockSubtotal = 0
+					for (const sub of item.items || []) {
+						const qty = sub.quantity || sub.qty || 0
+						const price = sub.price || sub.unit_price || 0
+						const lineTotal = qty * price
+						blockSubtotal += lineTotal
+						grandSubtotal += lineTotal
+						rowNo += 1
 
-					for (let i = 0; i < groupItems.length; i++) {
-						const sub = groupItems[i]
-						const desc = sub.description || sub.name || ""
-						const descHeight = doc.heightOfString(desc, { width: col.desc.w - 4, fontSize: 8 })
-						const rh = Math.max(descHeight + 10, 20)
-
-						y = ensureSpace(rh, y)
-
-						globalRowIndex++
-						const lineTotal = (sub.quantity || sub.qty || 0) * (sub.price || sub.unit_price || 0)
-						groupSubtotal += lineTotal
-
+						const descText = sub.description || sub.name || ""
+						const descLines = measureLines(descText, col.desc.w)
+						const rowH = Math.max(ROW_MIN_H, descLines.length * 12 + 10)
+						y = ensureSpace(rowH, y)
 						y = drawTableRow(y, [
-							{ x: col.no.x,    w: col.no.w,    text: globalRowIndex, align: "center" },
-							{ x: col.desc.x,  w: col.desc.w,  text: desc },
-							{ x: col.qty.x,   w: col.qty.w,   text: sub.quantity || sub.qty || 0, align: "center" },
-							{ x: col.unit.x,  w: col.unit.w,  text: sub.unit || "-", align: "center" },
-							{ x: col.price.x, w: col.price.w, text: formatRupiah(sub.price || sub.unit_price || 0), align: "right" },
+							{ x: col.no.x, w: col.no.w, text: String(rowNo), align: "center" },
+							{ x: col.desc.x, w: col.desc.w, text: descText, align: "left" },
+							{ x: col.unit.x, w: col.unit.w, text: sub.unit || "-", align: "center" },
+							{ x: col.qty.x, w: col.qty.w, text: String(qty), align: "center" },
+							{ x: col.price.x, w: col.price.w, text: formatRupiah(price), align: "right" },
 							{ x: col.total.x, w: col.total.w, text: formatRupiah(lineTotal), align: "right" },
-						], { zebra: i % 2 === 1, rowHeight: rh })
+						], { rowHeight: rowH, descWidth: col.desc.w })
 					}
 
-					// Group subtotal row
-					y = ensureSpace(20, y)
+					// Block subtotal row
+					y = ensureSpace(22, y)
 					y = drawTableRow(y, [
-						{ x: col.no.x,    w: col.no.w + col.desc.w + col.qty.w + col.unit.w + col.price.w,
-						  text: `Subtotal ${item.group_name || ""}`, align: "right" },
-						{ x: col.total.x, w: col.total.w, text: formatRupiah(groupSubtotal), align: "right" },
-					], { isGroupSubtotal: true, rowHeight: 20 })
-
+						{ x: col.no.x, w: col.no.w + col.desc.w + col.unit.w + col.qty.w + col.price.w,
+						  text: `Subtotal ${blockName}`, align: "right" },
+						{ x: col.total.x, w: col.total.w, text: formatRupiah(blockSubtotal), align: "right" },
+					], { isGroupSubtotal: true, rowHeight: 20, fill: isAddon ? "#fff7ed" : LIGHT, textColor: isAddon ? "#92400e" : PRIMARY })
+					y += 2
 				} else {
 					// Flat item
 					const desc = item.description || item.name || ""

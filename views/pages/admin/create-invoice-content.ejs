@@ -164,7 +164,7 @@
 					<h3>Daftar Barang / Jasa</h3>
 				</div>
 				<div class="tip-text">
-					<i class="fa-solid fa-lightbulb"></i> <strong>Tips:</strong> Gunakan <strong>Group</strong> untuk mengelompokkan item (mis: I. Musik, II. FI). Copy group untuk menduplikat struktur yang mirip. Paste dari Excel langsung ke kolom Deskripsi.
+					<i class="fa-solid fa-lightbulb"></i> <strong>Tips:</strong> Gunakan <strong>Group</strong> untuk mengelompokkan item. Gunakan <strong>Add-on</strong> untuk biaya tambahan yang tetap terpisah dan tidak melebur saat invoice digabungkan.
 				</div>
 
 				<div class="items-section">
@@ -173,6 +173,9 @@
 					<div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem;">
 						<button type="button" class="btn-add-group" onclick="addGroup()">
 							+ Tambah Group
+						</button>
+						<button type="button" class="btn-add-addon" onclick="addAddon()">
+							+ Tambah Add-on
 						</button>
 						<button type="button" class="btn-add" onclick="addItem(null)">
 							+ Tambah Item (tanpa group)

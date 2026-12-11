@@ -15,6 +15,14 @@ router.get("/history", adminInvoiceController.getInvoiceHistory)
 router.get("/merge", adminInvoiceController.showMergeForm)
 router.post("/merge", adminInvoiceController.mergeInvoices)
 
+// Tambah invoice satuan ke invoice gabungan yang sudah ada
+router.get("/:uuid/add-sources", adminInvoiceController.showAddSourcesForm)
+router.post("/:uuid/add-sources", adminInvoiceController.addSourcesToMerged)
+
+// Kelola invoice gabungan
+router.post("/:uuid/detach-source", adminInvoiceController.detachSourceFromMerged)
+router.post("/:uuid/reorder-blocks", adminInvoiceController.reorderMergedBlocks)
+
 // AJAX untuk get templates by company - HARUS DI ATAS /:uuid
 router.get("/templates/:companyId", adminInvoiceController.getTemplatesByCompany)
 

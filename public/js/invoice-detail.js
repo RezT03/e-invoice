@@ -166,11 +166,13 @@ function renderEditItems() {
 	container.innerHTML = ""
 
 	editItems.forEach((item, index) => {
-		if (item.is_group) {
-			// Group block
-			const groupDiv = document.createElement("div")
-			groupDiv.className = "edit-group-block"
-			groupDiv.style.cssText = "background: #f0f4ff; border: 1px solid #c7d7fe; border-radius: 6px; padding: 10px; margin-bottom: 12px;"
+		if (item.is_group || item.is_addon) {
+			const isAddon = !!item.is_addon
+			const blockDiv = document.createElement("div")
+			blockDiv.className = "edit-group-block"
+			blockDiv.style.cssText = isAddon
+				? "background: #fff7ed; border: 1px solid #fed7aa; border-radius: 6px; padding: 10px; margin-bottom: 12px;"
+				: "background: #f0f4ff; border: 1px solid #c7d7fe; border-radius: 6px; padding: 10px; margin-bottom: 12px;"
 
 			let subItemsHtml = ""
 			;(item.items || []).forEach((sub, subIdx) => {
@@ -191,24 +193,33 @@ function renderEditItems() {
 				`
 			})
 
-			groupDiv.innerHTML = `
-				<div style="display: flex; gap: 8px; align-items: center; margin-bottom: 8px;">
-					<span style="font-weight: 700; color: #0356fc; font-size: 0.85rem; white-space: nowrap;">Group:</span>
-					<input type="text" value="${escapeHtmlAttr(item.group_name || "")}" 
-						placeholder="Nama Group (mis: I. Musik)"
-						oninput="editItems[${index}].group_name = this.value"
-						style="flex: 1; padding: 4px 8px; border: 1px solid #93b4fd; border-radius: 4px; font-weight: 600;" />
-					<button type="button" class="btn btn-sm" onclick="copyEditGroup(${index})" style="padding: 4px 8px; font-size: 0.78rem; background: #e0e7ff; color: #3730a3; border: 1px solid #c7d2fe;"><i class="fa-solid fa-copy"></i> Copy</button>
-					<button type="button" class="remove-btn" onclick="removeEditItem(${index})" title="Hapus Group" style="padding: 4px 8px; font-size: 0.78rem;">Hapus Group</button>
+			const label = isAddon ? "Add-on:" : "Group:"
+			const nameValue = isAddon ? (item.addon_name || item.group_name || "") : (item.group_name || "")
+			const nameField = isAddon ? "addon_name" : "group_name"
+			const namePlaceholder = isAddon ? "Nama Add-on (mis: Transportasi)" : "Nama Group (mis: I. Musik)"
+			const borderColor = isAddon ? "#fdba74" : "#93b4fd"
+			const accent = isAddon ? "#c2410c" : "#0356fc"
+			const addLabel = isAddon ? "+ Tambah Item Add-on" : "+ Tambah Item di Group Ini"
+			const removeLabel = isAddon ? "Hapus Add-on" : "Hapus Group"
+			const copyBtn = isAddon ? "" : `<button type="button" class="btn btn-sm" onclick="copyEditGroup(${index})" style="padding: 4px 8px; font-size: 0.78rem; background: #e0e7ff; color: #3730a3; border: 1px solid #c7d2fe;"><i class="fa-solid fa-copy"></i> Copy</button>`
+
+			blockDiv.innerHTML = `
+				<div style="display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap;">
+					<span style="font-weight: 700; color: ${accent}; font-size: 0.85rem; white-space: nowrap;">${label}</span>
+					<input type="text" value="${escapeHtmlAttr(nameValue)}" 
+						placeholder="${namePlaceholder}"
+						oninput="editItems[${index}].${nameField} = this.value"
+						style="flex: 1; min-width: 180px; padding: 4px 8px; border: 1px solid ${borderColor}; border-radius: 4px; font-weight: 600;" />
+					${copyBtn}
+					<button type="button" class="remove-btn" onclick="removeEditItem(${index})" title="${removeLabel}" style="padding: 4px 8px; font-size: 0.78rem;">${removeLabel}</button>
 				</div>
-				<div class="sub-items-container" style="padding-left: 8px; border-left: 2px solid #0356fc;">
+				<div class="sub-items-container" style="padding-left: 8px; border-left: 2px solid ${accent};">
 					${subItemsHtml}
-					<button type="button" class="btn btn-sm" onclick="addEditSubItem(${index})" style="margin-top: 4px; font-size: 0.8rem; background: #e8f0ff; color: #0356fc; border: 1px dashed #0356fc;">+ Tambah Item di Group Ini</button>
+					<button type="button" class="btn btn-sm" onclick="addEditSubItem(${index})" style="margin-top: 4px; font-size: 0.8rem; background: ${isAddon ? '#fff7ed' : '#e8f0ff'}; color: ${accent}; border: 1px dashed ${accent};">${addLabel}</button>
 				</div>
 			`
-			container.appendChild(groupDiv)
+			container.appendChild(blockDiv)
 		} else {
-			// Flat item
 			const row = document.createElement("div")
 			row.className = "item-row"
 			const lineTot = Math.round((item.quantity || 0) * (item.price || 0))
@@ -251,6 +262,16 @@ function addEditGroup() {
 	editItems.push({
 		is_group: true,
 		group_name: "Grup Baru",
+		items: [{ description: "", unit: "", quantity: 1, price: 0 }]
+	})
+	renderEditItems()
+	calculateEditTotal()
+}
+
+function addEditAddon() {
+	editItems.push({
+		is_addon: true,
+		addon_name: "Add-on",
 		items: [{ description: "", unit: "", quantity: 1, price: 0 }]
 	})
 	renderEditItems()
@@ -385,7 +406,7 @@ function updateEditDiscountValue() {
 function calculateEditTotal() {
 	let subtotal = 0
 	editItems.forEach((item) => {
-		if (item.is_group) {
+		if (item.is_group || item.is_addon) {
 			(item.items || []).forEach((sub) => {
 				subtotal += (sub.quantity || 0) * (sub.price || 0)
 			})
@@ -509,5 +530,77 @@ window.onclick = function (event) {
 	const modal = document.getElementById("editInvoiceModal")
 	if (event.target === modal) {
 		closeEditModal()
+	}
+}
+
+function getMergeTargetId() {
+	const el = document.getElementById('mergedSourcesBanner')
+	return el ? el.dataset.mergeTargetId : null
+}
+
+function toggleMergeReorderMode() {
+	const actions = document.getElementById('mergeReorderActions')
+	const btn = document.getElementById('btnReorderMergedSources')
+	const show = actions && actions.style.display === 'none'
+	if (actions) actions.style.display = show ? 'flex' : 'none'
+	if (btn) btn.classList.toggle('active', show)
+}
+
+function cancelMergeReorderMode() {
+	window.location.reload()
+}
+
+function moveMergedSource(sourceId, dir) {
+	const list = document.getElementById('mergeSourcesList')
+	if (!list) return
+	const chips = Array.from(list.querySelectorAll('.merge-source-chip'))
+	const idx = chips.findIndex((el) => el.dataset.sourceId === String(sourceId))
+	const next = idx + dir
+	if (idx < 0 || next < 0 || next >= chips.length) return
+	if (dir < 0) list.insertBefore(chips[idx], chips[next])
+	else list.insertBefore(chips[next], chips[idx])
+	Array.from(list.querySelectorAll('.merge-source-chip')).forEach((el, i) => {
+		const n = el.querySelector('.merge-source-order')
+		if (n) n.textContent = String(i + 1)
+	})
+	const actions = document.getElementById('mergeReorderActions')
+	if (actions) actions.style.display = 'flex'
+}
+
+async function saveMergedSourceOrder() {
+	const targetId = getMergeTargetId()
+	const list = document.getElementById('mergeSourcesList')
+	if (!targetId || !list) return
+	const order = Array.from(list.querySelectorAll('.merge-source-chip')).map((el) => el.dataset.sourceId)
+	try {
+		const res = await fetch('/admin/invoice/' + targetId + '/reorder-blocks', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ order }),
+		})
+		const data = await res.json()
+		if (!data.success) throw new Error(data.error || 'Gagal menyimpan urutan')
+		window.location.reload()
+	} catch (err) {
+		alert(err.message || 'Gagal menyimpan urutan')
+	}
+}
+
+async function detachMergedSource(sourceId, invoiceNumber) {
+	const targetId = getMergeTargetId()
+	if (!targetId) return
+	const ok = confirm('Lepas invoice ' + invoiceNumber + ' dari gabungan ini? Invoice akan kembali aktif (arsip dilepas).')
+	if (!ok) return
+	try {
+		const res = await fetch('/admin/invoice/' + targetId + '/detach-source', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ source_id: sourceId }),
+		})
+		const data = await res.json()
+		if (!data.success) throw new Error(data.error || 'Gagal melepas invoice')
+		window.location.reload()
+	} catch (err) {
+		alert(err.message || 'Gagal melepas invoice')
 	}
 }
