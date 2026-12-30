@@ -131,19 +131,27 @@ function openEditM() {
 			editItems = typeof invoice.items === "string" ? JSON.parse(invoice.items) : invoice.items || []
 			editTaxes = typeof invoice.taxes === "string" ? JSON.parse(invoice.taxes) : invoice.taxes || []
 
-			editDiscountType = invoice.discount_type || "none"
-			editDiscountValue = invoice.discount_value || 0
+			// PENTING: di database discount_value selalu menyimpan NOMINAL RUPIAH diskon.
+			// Untuk tipe percentage, konversi kembali ke angka persen agar input (%)
+			// tidak terisi nominal rupiah (yang bisa merusak total saat disimpan ulang).
+			const storedDiscountAmount = Number(invoice.discount_value) || 0
+			const currentSubtotal = getEditSubtotal()
+			if (invoice.discount_type === "percentage" && storedDiscountAmount > 0 && currentSubtotal > 0) {
+				editDiscountType = "percentage"
+				editDiscountValue = Number(((storedDiscountAmount / currentSubtotal) * 100).toFixed(2))
+			} else if (invoice.discount_type === "nominal" && storedDiscountAmount > 0) {
+				editDiscountType = "nominal"
+				editDiscountValue = storedDiscountAmount
+			} else {
+				editDiscountType = "none"
+				editDiscountValue = 0
+			}
 
 			const discountTypeSelect = document.getElementById("edit_discount_type")
 			if (discountTypeSelect) {
 				discountTypeSelect.value = editDiscountType
-				updateEditDiscountLabel()
 			}
-
-			const discountValueInput = document.getElementById("edit_discount_value")
-			if (discountValueInput) {
-				discountValueInput.value = editDiscountValue
-			}
+			updateEditDiscountLabel(true)
 
 			renderEditItems()
 			renderEditTaxes()
@@ -375,51 +383,88 @@ function removeEditTax(index) {
 }
 
 // Discount in modal
-function updateEditDiscountLabel() {
-	const type = document.getElementById("edit_discount_type").value
+function getEditSubtotal() {
+	let subtotal = 0
+	editItems.forEach((item) => {
+		if (item.is_group || item.is_addon) {
+			;(item.items || []).forEach((sub) => {
+				subtotal += (Number(sub.quantity) || 0) * (Number(sub.price) || 0)
+			})
+		} else {
+			subtotal += (Number(item.quantity) || 0) * (Number(item.price) || 0)
+		}
+	})
+	return subtotal
+}
+
+// preserveValue === true dipakai saat mengisi modal dari data DB (nilai sudah sesuai tipe).
+// Saat admin mengganti Tipe Diskon lewat dropdown, nilai dikonversi ke satuan baru
+// supaya misalnya Rp 100.000 tidak berubah menjadi 100.000%.
+function updateEditDiscountLabel(preserveValue) {
+	const keepValue = preserveValue === true
+	const select = document.getElementById("edit_discount_type")
 	const label = document.getElementById("edit_discountLabel")
 	const input = document.getElementById("edit_discount_value")
+	if (!select || !input || !label) return
 
-	editDiscountType = type
+	const type = select.value
+	const prevType = editDiscountType
+	const prevValue = parseFloat(input.value) || 0
+	const subtotal = getEditSubtotal()
+
+	let prevAmount = 0
+	if (prevType === "percentage") prevAmount = (subtotal * prevValue) / 100
+	else if (prevType === "nominal") prevAmount = prevValue
+
+	let nextValue = 0
 
 	if (type === "percentage") {
 		label.textContent = "Diskon (%):"
 		input.placeholder = "Misal: 10 untuk 10%"
 		input.step = "0.01"
+		input.max = "100"
+		nextValue = keepValue
+			? editDiscountValue
+			: prevType === "nominal"
+				? (subtotal > 0 ? Number(((prevAmount / subtotal) * 100).toFixed(2)) : 0)
+				: prevValue
 	} else if (type === "nominal") {
 		label.textContent = "Diskon (Rp):"
 		input.placeholder = "Misal: 50000"
 		input.step = "1"
+		input.removeAttribute("max")
+		nextValue = keepValue
+			? editDiscountValue
+			: prevType === "percentage"
+				? Math.round(prevAmount * 100) / 100
+				: prevValue
 	} else {
 		label.textContent = "Diskon:"
-		input.value = 0
+		input.placeholder = "0"
+		input.removeAttribute("max")
+		nextValue = 0
 	}
+
+	editDiscountType = type
+	editDiscountValue = Number(nextValue) || 0
+	input.value = editDiscountValue
 
 	calculateEditTotal()
 }
 
 function updateEditDiscountValue() {
-	editDiscountValue = parseFloat(document.getElementById("edit_discount_value").value) || 0
+	editDiscountValue = Math.max(0, parseFloat(document.getElementById("edit_discount_value").value) || 0)
 	calculateEditTotal()
 }
 
 function calculateEditTotal() {
-	let subtotal = 0
-	editItems.forEach((item) => {
-		if (item.is_group || item.is_addon) {
-			(item.items || []).forEach((sub) => {
-				subtotal += (sub.quantity || 0) * (sub.price || 0)
-			})
-		} else {
-			subtotal += (item.quantity || 0) * (item.price || 0)
-		}
-	})
+	const subtotal = getEditSubtotal()
 
 	let discountAmount = 0
 	if (editDiscountType === "percentage") {
-		discountAmount = (subtotal * editDiscountValue) / 100
+		discountAmount = Math.min(subtotal, (subtotal * Math.min(editDiscountValue, 100)) / 100)
 	} else if (editDiscountType === "nominal") {
-		discountAmount = editDiscountValue
+		discountAmount = Math.min(subtotal, editDiscountValue)
 	}
 
 	const subtotalAfterDiscount = subtotal - discountAmount
@@ -444,6 +489,14 @@ function submitEditInvoice(e) {
 
 	const invoiceId = document.querySelector("[data-invoice-id]").dataset.invoiceId
 
+	// Pastikan nilai diskon terbaru dari input ikut terkirim (bukan state lama)
+	const typeSelect = document.getElementById("edit_discount_type")
+	const valueInput = document.getElementById("edit_discount_value")
+	const currentDiscountType = typeSelect ? typeSelect.value : editDiscountType
+	const currentDiscountInput = valueInput
+		? Math.max(0, parseFloat(valueInput.value) || 0)
+		: editDiscountValue
+
 	const formData = {
 		invoice_number: document.getElementById("invoice_no").value,
 		invoice_date: document.getElementById("inv_date").value,
@@ -453,8 +506,8 @@ function submitEditInvoice(e) {
 		recipient_address: document.getElementById("edit_recipient_address").value,
 		items: editItems,
 		taxes: editTaxes,
-		discount_type: editDiscountType,
-		discount_value: editDiscountValue,
+		discount_type: currentDiscountType,
+		discount_value: currentDiscountInput,
 	}
 
 	fetch(`/admin/invoice/${invoiceId}/update`, {

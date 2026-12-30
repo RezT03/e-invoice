@@ -277,14 +277,26 @@ const _clientUseCustom = Number(invoice.pdf_client_use_custom_filename) === 1 &&
 							</td>
 						</tr>
 
-						<!-- Diskon jika ada -->
-						<% if (invoice.discount_value > 0) { %>
+						<!-- Diskon jika ada: discount_value di DB selalu berupa nominal rupiah.
+						     Label persentase hanya tampil bila discount_type === 'percentage',
+						     dengan persentase dihitung ulang dari nominal diskon / subtotal. -->
+						<%
+						const _discountAmount = Number(invoice.discount_value) || 0;
+						let _discountLabel = 'Diskon:';
+						if (invoice.discount_type === 'percentage') {
+							const _discountPct = calculatedSubtotal > 0 ? (_discountAmount / calculatedSubtotal) * 100 : 0;
+							_discountLabel = _discountPct > 0
+								? 'Diskon (' + Number(_discountPct.toFixed(2)).toLocaleString('id-ID') + '%):'
+								: 'Diskon (%):';
+						}
+						%>
+						<% if (_discountAmount > 0) { %>
 						<tr>
 							<td colspan="5" style="text-align: right; color: #15803d;">
-								Diskon (<%= invoice.discount_type === 'percentage' ? invoice.discount_value + '%' : 'Nominal' %>):
+								<%= _discountLabel %>
 							</td>
 							<td style="text-align: right; color: #15803d; font-weight: 600;">
-								− Rp <%= Math.round(invoice.discount_value || 0).toLocaleString('id-ID') %>
+								− Rp <%= Math.round(_discountAmount).toLocaleString('id-ID') %>
 							</td>
 						</tr>
 						<% } %>

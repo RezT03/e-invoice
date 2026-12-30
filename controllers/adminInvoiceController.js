@@ -72,6 +72,27 @@ function calculateSubtotal(items) {
   return total
 }
 
+// Helper: hitung nominal diskon (rupiah) dari tipe & input admin.
+// discount_value di kolom DB selalu disimpan sebagai nominal rupiah hasil hitung ini.
+function computeDiscountAmount(subtotal, discountType, discountValue) {
+  const safeSubtotal = Math.max(0, Number(subtotal) || 0)
+  const type =
+    discountType === "percentage" || discountType === "nominal"
+      ? discountType
+      : "none"
+  const inputVal = Math.max(0, Number(discountValue) || 0)
+  let amount = 0
+  if (type === "percentage") {
+    amount = (safeSubtotal * Math.min(inputVal, 100)) / 100
+  } else if (type === "nominal") {
+    amount = inputVal
+  }
+  return {
+    discountType: type,
+    discountAmount: Math.min(safeSubtotal, amount),
+  }
+}
+
 // Opsi urutan daftar dokumen (whitelist agar aman dari SQL injection).
 // Default: berdasarkan tanggal invoice, bukan created_at.
 const DOCUMENT_SORT_OPTIONS = {
@@ -233,13 +254,9 @@ exports.createInvoice = async (req, res) => {
 		// Hitung subtotal dari items (mendukung flat array dan grouped array)
 		let subtotal = calculateSubtotal(parsedItems)
 
-		// Hitung discount
-		let discountAmount = 0
-		if (discount_type === "percentage") {
-			discountAmount = (subtotal * (discount_value || 0)) / 100
-		} else if (discount_type === "nominal") {
-			discountAmount = discount_value || 0
-		}
+		// Hitung discount (dalam rupiah)
+		const { discountType: normalizedDiscountType, discountAmount } =
+			computeDiscountAmount(subtotal, discount_type, discount_value)
 
 		// Subtotal setelah diskon
 		const subtotalAfterDiscount = subtotal - discountAmount
@@ -277,7 +294,7 @@ exports.createInvoice = async (req, res) => {
 				due_date || null,
 				JSON.stringify(parsedItems),
 				JSON.stringify(calculatedTaxes),
-				discount_type,
+				normalizedDiscountType,
 				discountAmount,
 				totalAmount,
 				status,
@@ -1292,13 +1309,9 @@ exports.updateInvoice = async (req, res) => {
 		// Hitung subtotal dari items (mendukung flat array dan grouped array)
 		let subtotal = calculateSubtotal(parsedItems)
 
-		// Hitung discount
-		let discountAmount = 0
-		if (discount_type === "percentage") {
-			discountAmount = (subtotal * (discount_value || 0)) / 100
-		} else if (discount_type === "nominal") {
-			discountAmount = discount_value || 0
-		}
+		// Hitung discount (dalam rupiah)
+		const { discountType: normalizedDiscountType, discountAmount } =
+			computeDiscountAmount(subtotal, discount_type, discount_value)
 
 		// Subtotal setelah diskon
 		const subtotalAfterDiscount = subtotal - discountAmount
@@ -1331,7 +1344,7 @@ exports.updateInvoice = async (req, res) => {
 				recipient_address || null,
 				JSON.stringify(parsedItems),
 				JSON.stringify(parsedTaxes),
-				discount_type,
+				normalizedDiscountType,
 				discountAmount,
 				totalAmount,
 				uuid,

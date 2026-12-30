@@ -1,5 +1,7 @@
 // Create Invoice / Quotation — Full Script with Grouping Support
 
+let lastDiscountType = "none"
+
 document.addEventListener("DOMContentLoaded", function () {
 	// Set default date to today
 	const invoiceDateInput = document.getElementById("invoice_date")
@@ -610,18 +612,49 @@ function updateDiscountLabel() {
 	const label = document.getElementById("discountLabel")
 	const input = document.getElementById("discount_value")
 
+	const prevType = lastDiscountType
+	const prevValue = Math.max(0, parseFloat(input.value) || 0)
+	updateItems()
+	const items = JSON.parse(document.getElementById("items").value || "[]")
+	const subtotal = calculateSubtotal(items)
+
+	const prevAmount =
+		prevType === "percentage"
+			? (subtotal * prevValue) / 100
+			: prevType === "nominal"
+				? prevValue
+				: 0
+
+	let nextValue = 0
 	if (type === "percentage") {
 		label.textContent = "Nilai Diskon (%)"
 		input.placeholder = "Misal: 10 untuk 10%"
 		input.step = "0.01"
+		input.max = "100"
+		nextValue =
+			prevType === "nominal"
+				? (subtotal > 0 ? Number(((prevAmount / subtotal) * 100).toFixed(2)) : 0)
+				: prevType === "percentage"
+					? prevValue
+					: 0
 	} else if (type === "nominal") {
 		label.textContent = "Nilai Diskon (Rp)"
 		input.placeholder = "Misal: 50000"
 		input.step = "1"
+		input.removeAttribute("max")
+		nextValue =
+			prevType === "percentage"
+				? Math.round(prevAmount * 100) / 100
+				: prevType === "nominal"
+					? prevValue
+					: 0
 	} else {
 		label.textContent = "Nilai Diskon"
-		input.value = 0
+		nextValue = 0
 	}
+
+	lastDiscountType = type
+	input.value = nextValue
 
 	updateSummary()
 }
