@@ -9,6 +9,8 @@ const {
 const { generateShareToken } = require("../utils/shareToken")
 const {
 	getDocumentFilename,
+	sanitizeCustomFilename,
+	getAdminDownloadFilename,
 	buildContentDisposition,
 } = require("../utils/documentFilename")
 const {
@@ -279,7 +281,7 @@ exports.createInvoice = async (req, res) => {
 				discountAmount,
 				totalAmount,
 				status,
-				document_type,
+				document_type === "quotation" ? "quotation" : "invoice",
 			],
 		)
 
@@ -379,6 +381,8 @@ exports.viewInvoiceAdmin = async (req, res) => {
 		res.render("pages/admin/invoice-detail", {
 			invoice,
 			isAdmin: true,
+			autoFilenameNormal: getDocumentFilename(invoice, "normal"),
+			autoFilenameDotmatrix: getDocumentFilename(invoice, "dotmatrix"),
 			payments,
 			totalPaid,
 			remaining,
@@ -1259,6 +1263,10 @@ exports.addSourcesToMerged = async (req, res) => {
 }
 
 // UPDATE INVOICE - ENDPOINT YANG SUDAH ADA (DIPERBAIKI)
+// Catatan: document_type sengaja TIDAK di-update di sini. Form edit tidak
+// mengirim document_type, sehingga meng-update-nya membuat nilai menjadi NULL
+// dan penawaran berubah dianggap invoice. Perubahan jenis dokumen hanya boleh
+// lewat convertToInvoice.
 exports.updateInvoice = async (req, res) => {
 	try {
 		const { uuid } = req.params
@@ -1273,7 +1281,6 @@ exports.updateInvoice = async (req, res) => {
 			taxes,
 			discount_type = "none",
 			discount_value = 0,
-			document_type,
 		} = req.body
 
 		// Parse items dan taxes jika masih string
@@ -1312,7 +1319,7 @@ exports.updateInvoice = async (req, res) => {
 			`
       UPDATE invoices 
       SET invoice_number=?, invoice_date=?, recipient_name=?, recipient_phone=?, recipient_npwp=?, recipient_address=?,
-          items=?, taxes=?, discount_type=?, discount_value=?, total_amount=?, document_type=?, updated_at=NOW()
+          items=?, taxes=?, discount_type=?, discount_value=?, total_amount=?, updated_at=NOW()
       WHERE id=?
     `,
 			[
@@ -1327,7 +1334,6 @@ exports.updateInvoice = async (req, res) => {
 				discount_type,
 				discountAmount,
 				totalAmount,
-				document_type || null,
 				uuid,
 			],
 		)
@@ -1499,20 +1505,122 @@ exports.downloadPDF = async (req, res) => {
 			invoice.taxes = []
 		}
 
+		const templateType = type || "normal"
+		const requestedName =
+			typeof req.query.filename === "string" ? req.query.filename : ""
+		const isTruthy = (value) =>
+			value === true ||
+			value === "true" ||
+			value === "1" ||
+			value === "on" ||
+			Number(value) === 1
+
+		// Dukungan simpan langsung lewat query (?save_filename=1&filename=...).
+		if (isTruthy(req.query.save_filename)) {
+			try {
+				await db.execute(
+					"UPDATE invoices SET custom_pdf_filename = ? WHERE id = ?",
+					[sanitizeCustomFilename(requestedName) || null, uuid],
+				)
+				invoice.custom_pdf_filename = sanitizeCustomFilename(requestedName) || null
+			} catch (saveErr) {
+				console.error("Gagal menyimpan nama file custom:", saveErr.message)
+				if (saveErr.code === "ER_BAD_FIELD_ERROR") {
+					return res
+						.status(500)
+						.send(
+							"Kolom nama file PDF belum ada di database. Jalankan db/migration-add-custom-pdf-filename.sql terlebih dahulu.",
+						)
+				}
+			}
+		}
+
 		await attachPdfOptions(invoice)
-		const pdfBuffer = await generatePDF(invoice, type || "normal", getBaseUrl(req))
+		const pdfBuffer = await generatePDF(invoice, templateType, getBaseUrl(req))
 		res.setHeader("Content-Type", "application/pdf")
 		res.setHeader(
 			"Content-Disposition",
 			buildContentDisposition(
 				"attachment",
-				getDocumentFilename(invoice, type || "normal"),
+				getAdminDownloadFilename(invoice, templateType, requestedName),
 			),
 		)
 		res.send(pdfBuffer)
 	} catch (error) {
 		console.error("PDF error:", error)
 		res.status(500).send("Terjadi kesalahan: " + error.message)
+	}
+}
+
+// SIMPAN PENGATURAN NAMA FILE PDF (custom filename admin & mode nama file klien)
+exports.savePdfFilename = async (req, res) => {
+	try {
+		const { uuid } = req.params
+		const [rows] = await db.execute(
+			`SELECT id, custom_pdf_filename, pdf_client_use_custom_filename
+			 FROM invoices WHERE id = ?`,
+			[uuid],
+		)
+		if (!rows.length) {
+			return res
+				.status(404)
+				.json({ success: false, error: "Invoice tidak ditemukan" })
+		}
+
+		const current = rows[0]
+		const body = req.body || {}
+		const isTruthy = (value) =>
+			value === true ||
+			value === "true" ||
+			value === "1" ||
+			value === "on" ||
+			Number(value) === 1
+
+		const saveCustom = isTruthy(body.save_custom)
+		const customBase = saveCustom
+			? sanitizeCustomFilename(body.custom_filename) || null
+			: current.custom_pdf_filename || null
+
+		const clientUseCustom =
+			body.client_use_custom === undefined
+				? Number(current.pdf_client_use_custom_filename) === 1
+					? 1
+					: 0
+				: isTruthy(body.client_use_custom)
+					? 1
+					: 0
+
+		if (clientUseCustom === 1 && !customBase) {
+			return res.status(400).json({
+				success: false,
+				error:
+					"Nama file custom masih kosong. Isi nama file terlebih dahulu, atau matikan opsi nama custom untuk klien.",
+			})
+		}
+
+		await db.execute(
+			`UPDATE invoices
+			 SET custom_pdf_filename = ?, pdf_client_use_custom_filename = ?
+			 WHERE id = ?`,
+			[customBase, clientUseCustom, uuid],
+		)
+
+		res.json({
+			success: true,
+			custom_filename: customBase,
+			client_use_custom: clientUseCustom,
+			message: "Pengaturan nama file berhasil disimpan",
+		})
+	} catch (error) {
+		console.error("Save pdf filename error:", error)
+		if (error.code === "ER_BAD_FIELD_ERROR") {
+			return res.status(500).json({
+				success: false,
+				error:
+					"Kolom nama file PDF belum ada di database. Jalankan db/migration-add-custom-pdf-filename.sql terlebih dahulu.",
+			})
+		}
+		res.status(500).json({ success: false, error: error.message })
 	}
 }
 // CONVERT PENAWARAN KE INVOICE

@@ -98,6 +98,8 @@ function initProofPreview() {
 		input.value = ""
 		if (wrap) wrap.style.display = "none"
 		if (img) {
+			img.onload = null
+			img.onerror = null
 			img.removeAttribute("src")
 			img.style.display = "block"
 		}
@@ -121,21 +123,29 @@ function initProofPreview() {
 		if (nameEl) nameEl.textContent = file.name
 		if (wrap) wrap.style.display = "flex"
 
-		if (isHeic) {
-			if (img) {
+		if (objectUrl) URL.revokeObjectURL(objectUrl)
+		objectUrl = URL.createObjectURL(file)
+
+		if (img) {
+			// Coba render dulu (Safari mendukung HEIC asli). Bila browser tidak
+			// mendukung, tampilkan catatan bahwa server mengubahnya ke JPG.
+			img.onload = () => {
+				img.style.display = "block"
+				if (noteEl) noteEl.style.display = "none"
+			}
+			img.onerror = () => {
 				img.removeAttribute("src")
 				img.style.display = "none"
+				if (noteEl) noteEl.style.display = "block"
 			}
-			if (noteEl) noteEl.style.display = "block"
-		} else {
-			if (objectUrl) URL.revokeObjectURL(objectUrl)
-			objectUrl = URL.createObjectURL(file)
-			if (img) {
-				img.src = objectUrl
-				img.style.display = "block"
+			img.style.display = "block"
+			img.src = objectUrl
+			if (isHeic && noteEl) {
+				// Tampilkan catatan sementara selama browser mencoba decode HEIC.
+				noteEl.style.display = "block"
 			}
-			if (noteEl) noteEl.style.display = "none"
 		}
+		if (!isHeic && noteEl) noteEl.style.display = "none"
 
 		// Memilih file baru membatalkan niat menghapus bukti lama
 		if (removeChk) removeChk.checked = false

@@ -10,6 +10,10 @@ const _progressPercent = invoice.status === 'paid'
         ? Math.min(100, Math.max(0, Math.round((_totalPaid / _totalAmount) * 100)))
         : 0);
 const _payUrl = '/admin/payments/create?invoice_id=' + encodeURIComponent(invoice.id) + '&redirect_to=' + encodeURIComponent('/admin/invoice/' + invoice.id);
+const _autoNormal = (typeof autoFilenameNormal !== 'undefined' && autoFilenameNormal) ? autoFilenameNormal : ('inv-(N)' + invoice.invoice_number + '.pdf');
+const _autoDotmatrix = (typeof autoFilenameDotmatrix !== 'undefined' && autoFilenameDotmatrix) ? autoFilenameDotmatrix : ('inv-(DX)' + invoice.invoice_number + '.pdf');
+const _savedCustom = invoice.custom_pdf_filename ? String(invoice.custom_pdf_filename) : '';
+const _clientUseCustom = Number(invoice.pdf_client_use_custom_filename) === 1 && _savedCustom !== '';
 %>
 <div class="detail-container-main">
 	<!-- Header dengan nomor invoice dan aksi -->
@@ -44,13 +48,13 @@ const _payUrl = '/admin/payments/create?invoice_id=' + encodeURIComponent(invoic
 			<button class="btn btn-warning" onclick="openEditM()">
 				Edit <%= isQuotation ? 'Penawaran' : 'Invoice' %>
 			</button>
-			<a
-				href="/admin/invoice/<%= invoice.id %>/pdf/normal"
+			<button
+				type="button"
 				class="btn btn-primary"
-				download
+				onclick="openPdfDownloadModal()"
 			>
 				Download PDF
-			</a>
+			</button>
 			<button class="btn btn-success" onclick="generateShareLink()">
 				Share Link
 			</button>
@@ -476,6 +480,31 @@ const _payUrl = '/admin/payments/create?invoice_id=' + encodeURIComponent(invoic
 				</div>
 			</div>
 
+			<!-- Download PDF & Nama File -->
+			<div class="detail-card">
+				<h3>Download PDF &amp; Nama File</h3>
+				<div class="detail-row">
+					<div class="detail-label" style="flex: 1;">Nama file tersimpan:</div>
+					<div class="detail-value" id="pdfCardSavedName" style="text-align: right; word-break: break-word; max-width: 60%;">
+						<%= _savedCustom ? _savedCustom + '.pdf' : 'Otomatis' %>
+					</div>
+				</div>
+				<div class="detail-row">
+					<div class="detail-label" style="flex: 1;">Nama file klien:</div>
+					<div class="detail-value" id="pdfCardClientMode" style="text-align: right; word-break: break-word; max-width: 60%;">
+						<%= _clientUseCustom ? 'Custom: ' + _savedCustom + '.pdf' : 'Otomatis (asli)' %>
+					</div>
+				</div>
+				<div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem;">
+					<button type="button" class="btn btn-primary btn-small" onclick="openPdfDownloadModal()">
+						Atur &amp; Download PDF
+					</button>
+					<a href="/admin/invoice/<%= invoice.id %>/pdf/normal" class="btn btn-secondary btn-small" download>
+						Unduh Cepat Standar
+					</a>
+				</div>
+			</div>
+
 			<!-- Share Link -->
 			<div class="detail-card">
 				<h3>Public Share Link</h3>
@@ -603,6 +632,74 @@ const _payUrl = '/admin/payments/create?invoice_id=' + encodeURIComponent(invoic
 
 <!-- Include Modal -->
 <%- include('invoice-edit-modal') %>
+
+<!-- Modal Download PDF & Nama File Custom -->
+<div
+	id="pdfDownloadModal"
+	class="modal"
+	data-doc-id="<%= invoice.id %>"
+	data-auto-normal="<%= _autoNormal %>"
+	data-auto-dotmatrix="<%= _autoDotmatrix %>"
+	data-saved-custom="<%= _savedCustom %>"
+	data-client-use-custom="<%= _clientUseCustom ? '1' : '0' %>"
+>
+	<div class="modal-content" style="max-width: 560px;">
+		<div class="modal-header">
+			<h2>Download PDF</h2>
+			<span class="close" onclick="closePdfDownloadModal()">&times;</span>
+		</div>
+		<div class="modal-body">
+			<div class="form-section">
+				<div class="form-group">
+					<label for="pdfDownloadTemplate">Format PDF</label>
+					<select id="pdfDownloadTemplate" onchange="updatePdfFilenamePreview()">
+						<option value="normal">PDF Standar (Normal)</option>
+						<option value="dotmatrix">PDF Dot Matrix</option>
+					</select>
+				</div>
+				<div class="form-group">
+					<label for="pdfCustomFilenameInput">Nama File PDF</label>
+					<input
+						type="text"
+						id="pdfCustomFilenameInput"
+						maxlength="160"
+						placeholder="<%= _autoNormal %>"
+						oninput="updatePdfFilenamePreview()"
+					/>
+					<small style="display:block; color:#6b7280; font-size:0.78rem; margin-top:0.3rem;">
+						Bisa diisi dengan atau tanpa <code>.pdf</code>. Contoh: <em>Invoice Kepada Test</em> menjadi <em>Invoice Kepada Test.pdf</em>. Kosongkan untuk memakai nama otomatis.
+					</small>
+				</div>
+				<div style="background:#eef4ff; border:1px solid #c7d7fe; border-radius:6px; padding:0.6rem 0.75rem; font-size:0.85rem; margin-bottom:0.85rem; word-break:break-word;">
+					<span style="color:#374151;">Nama file yang akan didownload:</span><br />
+					<strong id="pdfFilenamePreview" style="color:#0356fc;"></strong>
+				</div>
+				<label style="display:flex; align-items:flex-start; gap:0.5rem; font-size:0.88rem; margin-bottom:0.4rem; cursor:pointer;">
+					<input type="checkbox" id="pdfSaveFilenameChk" style="margin-top:3px;" />
+					<span><strong>Simpan nama file ini</strong> untuk dipakai lagi saat download berikutnya</span>
+				</label>
+				<p style="font-size:0.76rem; color:#6b7280; margin:0 0 0.85rem 1.5rem;">
+					Tidak dicentang = nama hanya dipakai untuk download kali ini. Kosongkan input lalu centang &amp; simpan untuk menghapus nama custom tersimpan.
+				</p>
+				<div style="border-top:1px solid #e5e7eb; padding-top:0.85rem;">
+					<label style="display:flex; align-items:flex-start; gap:0.5rem; font-size:0.88rem; margin-bottom:0.4rem; cursor:pointer;">
+						<input type="checkbox" id="pdfClientUseCustomChk" onchange="onPdfClientChkChange()" style="margin-top:3px;" />
+						<span><strong>Klien memakai nama file custom ini</strong> saat download PDF</span>
+					</label>
+					<p style="font-size:0.76rem; color:#6b7280; margin:0 0 0.5rem 1.5rem;">
+						Berlaku untuk download lewat share link publik dan halaman cek invoice. Jika tidak dicentang, klien mendownload dengan <strong>nama file otomatis (asli)</strong>.
+					</p>
+				</div>
+				<div id="pdfFilenameStatus" style="font-size:0.82rem; margin-top:0.5rem;"></div>
+			</div>
+			<div class="modal-actions">
+				<button type="button" class="btn btn-secondary" onclick="closePdfDownloadModal()">Tutup</button>
+				<button type="button" class="btn btn-warning" onclick="savePdfFilenameSettingsButton()">Simpan Pengaturan</button>
+				<button type="button" class="btn btn-primary" onclick="downloadPdfWithCustomName()">Download PDF</button>
+			</div>
+		</div>
+	</div>
+</div>
 
 <script src="/js/invoice-detail.js?v=<%= assetVersion %>"></script>
 <script src="/js/invoice-pdf-settings.js?v=<%= assetVersion %>"></script>

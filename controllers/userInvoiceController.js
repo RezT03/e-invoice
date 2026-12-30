@@ -2,7 +2,7 @@ const db = require("../db/connection")
 const generatePDF = require("../utils/pdfGenerator")
 const { getBaseUrl } = require("../utils/appUrl")
 const {
-	getDocumentFilename,
+	getClientDownloadFilename,
 	buildContentDisposition,
 } = require("../utils/documentFilename")
 const {
@@ -219,7 +219,7 @@ exports.downloadPDF = async (req, res) => {
 			"Content-Disposition",
 			buildContentDisposition(
 				"attachment",
-				getDocumentFilename(invoice, templateType),
+				getClientDownloadFilename(invoice, templateType),
 			),
 		)
 		res.send(pdfBuffer)
@@ -281,7 +281,7 @@ exports.downloadPDFFromCheck = async (req, res) => {
 			"Content-Disposition",
 			buildContentDisposition(
 				"attachment",
-				getDocumentFilename(invoice, templateType),
+				getClientDownloadFilename(invoice, templateType),
 			),
 		)
 		res.send(pdfBuffer)

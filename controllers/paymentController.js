@@ -3,17 +3,63 @@ const { v4: uuidv4 } = require("uuid")
 const fs = require("fs")
 const path = require("path")
 const { UPLOAD_DIR, MIME_BY_EXT } = require("../utils/paymentUpload")
+const { buildContentDisposition } = require("../utils/documentFilename")
+const {
+	isHeicFilename,
+	isHeicUpload,
+	getJpegSiblingName,
+	unlinkUploadFile,
+	convertHeicToJpegFile,
+} = require("../utils/heicProof")
 
 const PER_PAGE = 20
 
-// Hapus file bukti bayar dari disk (best-effort, tidak pernah melempar error)
+// Hapus file bukti bayar dari disk (best-effort, tidak pernah melempar error).
+// Bila path merujuk ke HEIC, file .jpg hasil konversinya ikut dibersihkan.
 function removeProofFile(proofPath) {
 	if (!proofPath) return
-	try {
-		const file = path.join(UPLOAD_DIR, path.basename(proofPath))
-		if (fs.existsSync(file)) fs.unlinkSync(file)
-	} catch (e) {
-		console.error("Gagal menghapus bukti bayar:", e.message)
+	unlinkUploadFile(proofPath)
+	if (isHeicFilename(proofPath)) {
+		unlinkUploadFile(getJpegSiblingName(proofPath))
+	}
+}
+
+// Siapkan bukti hasil upload untuk disimpan ke DB. File HEIC langsung dikonversi
+// ke JPEG di server agar bisa tampil inline di semua browser seperti JPG/PNG.
+// Bila konversi gagal (mis. file rusak), simpan file aslinya; serveProof akan
+// mencoba mengonversi ulang saat dibuka.
+async function resolveUploadedProof(file) {
+	if (!file) return { proofPath: null, proofMime: null }
+
+	if (isHeicUpload(file)) {
+		try {
+			const converted = await convertHeicToJpegFile(file.filename)
+			// Hapus file sumber asli setelah JPG berhasil dibuat (selama berbeda path).
+			if (
+				path.basename(converted.filename).toLowerCase() !==
+				path.basename(file.filename).toLowerCase()
+			) {
+				unlinkUploadFile(file.filename)
+			}
+			return { proofPath: converted.filename, proofMime: "image/jpeg" }
+		} catch (err) {
+			console.error("Konversi HEIC saat upload gagal:", err.message)
+			return {
+				proofPath: file.filename,
+				proofMime:
+					file.mimetype ||
+					MIME_BY_EXT[path.extname(file.filename).toLowerCase()] ||
+					"image/heic",
+			}
+		}
+	}
+
+	return {
+		proofPath: file.filename,
+		proofMime:
+			file.mimetype ||
+			MIME_BY_EXT[path.extname(file.filename).toLowerCase()] ||
+			null,
 	}
 }
 
@@ -267,6 +313,9 @@ exports.showCreateForm = async (req, res) => {
 	}
 }
 
+// Ekspor helper resolusi bukti untuk pengujian/pemakaian internal
+exports.resolveUploadedProof = resolveUploadedProof
+
 // CREATE
 exports.createPayment = async (req, res) => {
 	try {
@@ -292,9 +341,10 @@ exports.createPayment = async (req, res) => {
 		const number = payment_number?.trim() || (await generatePaymentNumber())
 
 		// Bukti bayar (opsional)
-		const proofPath = req.file ? req.file.filename : null
+		const proofInfo = await resolveUploadedProof(req.file)
+		const proofPath = proofInfo.proofPath
 		const proofOriginal = req.file ? req.file.originalname : null
-		const proofMime = req.file ? req.file.mimetype : null
+		const proofMime = proofInfo.proofMime
 
 		await db.execute(
 			`INSERT INTO payments
@@ -403,9 +453,10 @@ exports.updatePayment = async (req, res) => {
 		// Ganti bukti bila ada file baru
 		if (req.file) {
 			if (existing.proof_path) removeProofFile(existing.proof_path)
-			proofPath = req.file.filename
+			const proofInfo = await resolveUploadedProof(req.file)
+			proofPath = proofInfo.proofPath
 			proofOriginal = req.file.originalname
-			proofMime = req.file.mimetype
+			proofMime = proofInfo.proofMime
 		}
 
 		await db.execute(
@@ -463,7 +514,8 @@ exports.deletePayment = async (req, res) => {
 	}
 }
 
-// SAJIKAN BUKTI BAYAR (preview / unduh)
+// SAJIKAN BUKTI BAYAR (preview / unduh) — selalu inline dan untuk HEIC
+// disajikan sebagai JPEG hasil konversi supaya tampil di semua browser.
 exports.serveProof = async (req, res) => {
 	try {
 		const { id } = req.params
@@ -478,19 +530,69 @@ exports.serveProof = async (req, res) => {
 
 		const payment = rows[0]
 		// path.basename mencegah path traversal
-		const filePath = path.join(UPLOAD_DIR, path.basename(payment.proof_path))
+		let filePath = path.join(UPLOAD_DIR, path.basename(payment.proof_path))
+
+		const looksHeicByMime = /^image\/hei[cf]/i.test(payment.proof_mime || "")
+		if (isHeicFilename(payment.proof_path) || looksHeicByMime) {
+			try {
+				const converted = await convertHeicToJpegFile(payment.proof_path)
+				filePath = path.join(UPLOAD_DIR, converted.filename)
+				try {
+					// Simpan path baru di DB agar request berikutnya langsung ke JPG.
+					await db.execute(
+						"UPDATE payments SET proof_path = ?, proof_mime = ? WHERE id = ?",
+						[converted.filename, converted.mime, id],
+					)
+					// Hapus HEIC lama hanya setelah DB berhasil menunjuk ke JPG
+					// dan nama file output memang berbeda dari sumber.
+					if (
+						path.basename(converted.filename).toLowerCase() !==
+						path.basename(payment.proof_path).toLowerCase()
+					) {
+						unlinkUploadFile(payment.proof_path)
+					}
+				} catch (dbErr) {
+					console.error("Gagal update proof_path HEIC:", dbErr.message)
+				}
+			} catch (convErr) {
+				console.error("Konversi HEIC saat serve gagal:", convErr.message)
+				const jpgFallback = path.join(
+					UPLOAD_DIR,
+					getJpegSiblingName(payment.proof_path),
+				)
+				if (fs.existsSync(jpgFallback)) filePath = jpgFallback
+			}
+		}
+
 		if (!fs.existsSync(filePath)) {
-			return res.status(404).send("File bukti bayar tidak ditemukan di server")
+			const jpgFallback = path.join(
+				UPLOAD_DIR,
+				getJpegSiblingName(payment.proof_path),
+			)
+			if (fs.existsSync(jpgFallback)) {
+				filePath = jpgFallback
+			} else {
+				return res
+					.status(404)
+					.send("File bukti bayar tidak ditemukan di server")
+			}
 		}
 
 		const ext = path.extname(filePath).toLowerCase()
 		const mime = MIME_BY_EXT[ext] || payment.proof_mime || "application/octet-stream"
-		const filename = payment.proof_original_name || path.basename(filePath)
+		let downloadName = payment.proof_original_name || path.basename(filePath)
+		if (
+			(ext === ".jpg" || ext === ".jpeg") &&
+			isHeicFilename(downloadName)
+		) {
+			downloadName = downloadName.replace(/\.hei[cf]$/i, ".jpg")
+		}
 
 		res.setHeader("Content-Type", mime)
+		res.setHeader("Cache-Control", "private, max-age=3600")
 		res.setHeader(
 			"Content-Disposition",
-			`inline; filename="${encodeURIComponent(filename)}"`,
+			buildContentDisposition("inline", downloadName),
 		)
 		fs.createReadStream(filePath).pipe(res)
 	} catch (error) {

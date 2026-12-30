@@ -42,6 +42,7 @@ router.post("/:uuid/bank-accounts", adminInvoiceController.createBankAccount)
 router.put("/:uuid/bank-accounts/:accountId", adminInvoiceController.updateBankAccount)
 router.delete("/:uuid/bank-accounts/:accountId", adminInvoiceController.deleteBankAccount)
 router.post("/:uuid/pdf-options", adminInvoiceController.savePdfOptions)
+router.post("/:uuid/pdf-filename", adminInvoiceController.savePdfFilename)
 
 router.get("/:uuid", adminInvoiceController.viewInvoiceAdmin) // HARUS PALING BAWAH
 

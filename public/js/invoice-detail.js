@@ -531,6 +531,10 @@ window.onclick = function (event) {
 	if (event.target === modal) {
 		closeEditModal()
 	}
+	const pdfModal = document.getElementById("pdfDownloadModal")
+	if (pdfModal && event.target === pdfModal) {
+		closePdfDownloadModal()
+	}
 }
 
 function getMergeTargetId() {
@@ -603,4 +607,214 @@ async function detachMergedSource(sourceId, invoiceNumber) {
 	} catch (err) {
 		alert(err.message || 'Gagal melepas invoice')
 	}
+}
+
+// ===================== DOWNLOAD PDF & NAMA FILE CUSTOM =====================
+
+// Pratinjau pembersihan nama file di sisi klien (mengikuti server).
+function cleanPdfBaseClient(value) {
+	let clean = String(value || "")
+		.trim()
+		.replace(/(\.pdf)+$/i, "")
+		.replace(/[\\/:*?"<>|\x00-\x1f\x7f]+/g, " ")
+		.replace(/\s+/g, " ")
+		.replace(/^[\s.]+|[\s.]+$/g, "")
+		.slice(0, 150)
+		.replace(/[\s.]+$/g, "")
+	if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(clean)) {
+		clean = "File-" + clean
+	}
+	return clean
+}
+
+function setPdfStatus(message, isError) {
+	const el = document.getElementById("pdfFilenameStatus")
+	if (!el) return
+	el.textContent = message || ""
+	el.style.color = isError ? "#dc2626" : "#15803d"
+}
+
+function updatePdfCardLabels(savedCustom, clientUseCustom) {
+	const savedLabel = document.getElementById("pdfCardSavedName")
+	const clientLabel = document.getElementById("pdfCardClientMode")
+	if (savedLabel) {
+		savedLabel.textContent = savedCustom ? savedCustom + ".pdf" : "Otomatis"
+	}
+	if (clientLabel) {
+		clientLabel.textContent =
+			clientUseCustom && savedCustom
+				? "Custom: " + savedCustom + ".pdf"
+				: "Otomatis (asli)"
+	}
+}
+
+function openPdfDownloadModal() {
+	const modal = document.getElementById("pdfDownloadModal")
+	if (!modal) return
+
+	const input = document.getElementById("pdfCustomFilenameInput")
+	const templateSelect = document.getElementById("pdfDownloadTemplate")
+	const saveChk = document.getElementById("pdfSaveFilenameChk")
+	const clientChk = document.getElementById("pdfClientUseCustomChk")
+
+	// Isi awal input dengan nama custom tersimpan (bila ada) agar sekali klik
+	// download berikutnya langsung memakai nama tersebut tanpa mengetik ulang.
+	if (input) input.value = modal.dataset.savedCustom || ""
+	if (templateSelect) templateSelect.value = "normal"
+	if (saveChk) saveChk.checked = false
+	if (clientChk) clientChk.checked = modal.dataset.clientUseCustom === "1"
+
+	setPdfStatus("", false)
+	updatePdfFilenamePreview()
+	modal.style.display = "block"
+}
+
+function closePdfDownloadModal() {
+	const modal = document.getElementById("pdfDownloadModal")
+	if (modal) modal.style.display = "none"
+}
+
+function updatePdfFilenamePreview() {
+	const modal = document.getElementById("pdfDownloadModal")
+	if (!modal) return
+	const input = document.getElementById("pdfCustomFilenameInput")
+	const templateSelect = document.getElementById("pdfDownloadTemplate")
+	const preview = document.getElementById("pdfFilenamePreview")
+
+	const template =
+		templateSelect && templateSelect.value === "dotmatrix" ? "dotmatrix" : "normal"
+	const autoName =
+		template === "dotmatrix"
+			? modal.dataset.autoDotmatrix
+			: modal.dataset.autoNormal
+	const savedCustom = modal.dataset.savedCustom || ""
+	const typed = input ? input.value : ""
+	const typedBase = cleanPdfBaseClient(typed)
+
+	if (input) {
+		input.placeholder = savedCustom
+			? savedCustom + ".pdf"
+			: autoName || "invoice.pdf"
+	}
+	if (preview) {
+		preview.textContent = typedBase
+			? typedBase + ".pdf"
+			: savedCustom
+				? savedCustom + ".pdf"
+				: autoName || "invoice.pdf"
+	}
+}
+
+function onPdfClientChkChange() {
+	const clientChk = document.getElementById("pdfClientUseCustomChk")
+	const saveChk = document.getElementById("pdfSaveFilenameChk")
+	// Klien membutuhkan nama custom yang tersimpan di server, jadi bila opsi
+	// klien diaktifkan maka opsi simpan nama otomatis ikut dicentang.
+	if (clientChk && clientChk.checked && saveChk) {
+		saveChk.checked = true
+	}
+}
+
+async function persistPdfFilenameSettings() {
+	const modal = document.getElementById("pdfDownloadModal")
+	if (!modal) return { ok: false, error: "Modal tidak ditemukan" }
+
+	const docId = modal.dataset.docId
+	const input = document.getElementById("pdfCustomFilenameInput")
+	const saveChk = document.getElementById("pdfSaveFilenameChk")
+	const clientChk = document.getElementById("pdfClientUseCustomChk")
+
+	const payload = {
+		custom_filename: input ? input.value : "",
+		save_custom: Boolean(saveChk && saveChk.checked),
+		client_use_custom: Boolean(clientChk && clientChk.checked),
+	}
+
+	try {
+		const res = await fetch("/admin/invoice/" + docId + "/pdf-filename", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(payload),
+		})
+		const data = await res.json()
+		if (!res.ok || !data.success) {
+			return {
+				ok: false,
+				error: data.error || "Gagal menyimpan pengaturan nama file",
+			}
+		}
+
+		modal.dataset.savedCustom = data.custom_filename || ""
+		modal.dataset.clientUseCustom = data.client_use_custom ? "1" : "0"
+		updatePdfCardLabels(
+			data.custom_filename || "",
+			Boolean(data.client_use_custom),
+		)
+		updatePdfFilenamePreview()
+		return { ok: true, data }
+	} catch (err) {
+		return { ok: false, error: err.message || "Gagal menghubungi server" }
+	}
+}
+
+async function savePdfFilenameSettingsButton() {
+	setPdfStatus("Menyimpan...", false)
+	const result = await persistPdfFilenameSettings()
+	if (!result.ok) {
+		setPdfStatus(result.error, true)
+		alert("Gagal menyimpan: " + result.error)
+		return
+	}
+	setPdfStatus("Pengaturan nama file berhasil disimpan.", false)
+}
+
+async function downloadPdfWithCustomName() {
+	const modal = document.getElementById("pdfDownloadModal")
+	if (!modal) return
+
+	const docId = modal.dataset.docId
+	const input = document.getElementById("pdfCustomFilenameInput")
+	const templateSelect = document.getElementById("pdfDownloadTemplate")
+	const saveChk = document.getElementById("pdfSaveFilenameChk")
+	const clientChk = document.getElementById("pdfClientUseCustomChk")
+
+	const template =
+		templateSelect && templateSelect.value === "dotmatrix" ? "dotmatrix" : "normal"
+	const typed = input ? input.value : ""
+	const saveCustom = Boolean(saveChk && saveChk.checked)
+	const clientUseCustom = Boolean(clientChk && clientChk.checked)
+	const clientChanged =
+		(clientUseCustom ? "1" : "0") !== (modal.dataset.clientUseCustom || "0")
+
+	// Simpan dulu ke DB bila admin meminta simpan nama atau mengubah opsi klien.
+	if (saveCustom || clientChanged) {
+		setPdfStatus("Menyimpan pengaturan nama file...", false)
+		const result = await persistPdfFilenameSettings()
+		if (!result.ok) {
+			setPdfStatus(result.error, true)
+			alert("Gagal menyimpan nama file: " + result.error)
+			return
+		}
+		setPdfStatus("Pengaturan tersimpan. Mengunduh PDF...", false)
+	}
+
+	// Nama untuk download kali ini:
+	// - input terisi -> pakai isi input
+	// - input kosong -> biarkan server memakai nama custom tersimpan / otomatis
+	let url =
+		"/admin/invoice/" + encodeURIComponent(docId) + "/pdf/" + encodeURIComponent(template)
+	if (String(typed).trim() !== "") {
+		url += "?filename=" + encodeURIComponent(typed)
+	}
+
+	const link = document.createElement("a")
+	link.href = url
+	link.setAttribute("download", "")
+	document.body.appendChild(link)
+	link.click()
+	document.body.removeChild(link)
+
+	setTimeout(() => {
+		closePdfDownloadModal()
+	}, 300)
 }

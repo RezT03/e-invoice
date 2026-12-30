@@ -4,6 +4,8 @@
     additionalStyles: ['invoice-detail', 'payment'], 
     additionalScripts:['invoice-detail'], 
     contentFile: 'admin/invoice-detail-content', invoice,
+    autoFilenameNormal: typeof autoFilenameNormal !== 'undefined' ? autoFilenameNormal : '',
+    autoFilenameDotmatrix: typeof autoFilenameDotmatrix !== 'undefined' ? autoFilenameDotmatrix : '',
     payments: typeof payments !== 'undefined' ? payments : [],
     totalPaid: typeof totalPaid !== 'undefined' ? totalPaid : 0,
     remaining: typeof remaining !== 'undefined' ? remaining : 0,
