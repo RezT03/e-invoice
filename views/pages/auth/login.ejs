@@ -26,22 +26,36 @@
 				justify-content: center;
 				align-items: center;
 				background: #f4f6fb;
+				padding: 1.5rem 1rem;
 			}
 
 			.login-box {
 				background: white;
 				padding: 2.5rem;
-				border-radius: 12px;
+				border-radius: 14px;
 				box-shadow: 0 10px 30px rgba(3, 86, 252, 0.08);
 				border: 1px solid #e5e7eb;
 				width: 100%;
-				max-width: 400px;
+				max-width: 410px;
+			}
+
+			.login-brand-icon {
+				width: 48px;
+				height: 48px;
+				margin: 0 auto 0.85rem;
+				border-radius: 12px;
+				background: rgba(3, 86, 252, 0.1);
+				color: var(--primary);
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				font-size: 1.35rem;
 			}
 
 			.login-box h2 {
 				text-align: center;
 				color: #1a1f36;
-				margin-bottom: 0.25rem;
+				margin: 0 0 0.25rem;
 				font-size: 1.6rem;
 				font-weight: 700;
 			}
@@ -50,65 +64,188 @@
 				text-align: center;
 				color: #6b7280;
 				font-size: 0.85rem;
-				margin-bottom: 1.75rem;
+				margin: 0 0 1.75rem;
 			}
 
-			.form-group {
-				margin-bottom: 1.25rem;
+			.login-box form {
+				margin: 0;
 			}
 
-			.form-group label {
+			.login-box .form-group {
+				margin-bottom: 1.15rem;
+			}
+
+			.login-box .form-group label {
 				display: block;
-				margin-bottom: 0.4rem;
+				margin: 0 0 0.4rem;
 				color: #374151;
 				font-weight: 500;
 				font-size: 0.85rem;
 			}
 
-			.form-group input {
+			.login-box .form-group input {
 				width: 100%;
 				padding: 0.75rem 0.85rem;
 				border: 1px solid #d1d5db;
-				border-radius: 6px;
+				border-radius: 8px;
 				font-size: 0.95rem;
 				box-sizing: border-box;
 				transition: border-color 0.2s, box-shadow 0.2s;
+				background: #fff;
+				color: #1a1f36;
 			}
 
-			.form-group input:focus {
+			.login-box .form-group input:focus {
 				outline: none;
 				border-color: var(--primary);
 				box-shadow: 0 0 0 3px rgba(3, 86, 252, 0.1);
 			}
 
-			.login-btn {
+			.password-wrapper {
+				position: relative;
+			}
+
+			.login-box .password-wrapper input {
+				padding-right: 3rem;
+			}
+
+			.login-box .toggle-password {
+				position: absolute;
+				top: 50%;
+				right: 6px;
+				transform: translateY(-50%);
+				width: 36px;
+				height: 36px;
+				margin: 0;
+				padding: 0;
+				border: none;
+				border-radius: 6px;
+				background: transparent;
+				color: #6b7280;
+				font-size: 0.95rem;
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				cursor: pointer;
+				transition: background 0.15s, color 0.15s;
+			}
+
+			.login-box .toggle-password:hover {
+				background: #f3f4f6;
+				color: var(--primary);
+				transform: translateY(-50%);
+			}
+
+			.login-box .toggle-password:focus-visible {
+				outline: none;
+				box-shadow: 0 0 0 3px rgba(3, 86, 252, 0.18);
+			}
+
+			.remember-row {
+				margin: 0.25rem 0 1.35rem;
+			}
+
+			.remember-option {
+				display: flex;
+				align-items: center;
+				gap: 0.7rem;
+				cursor: pointer;
+				margin: 0;
+				user-select: none;
+			}
+
+			.remember-option input {
+				position: absolute;
+				opacity: 0;
+				width: 1px;
+				height: 1px;
+				margin: 0;
+				pointer-events: none;
+			}
+
+			.remember-switch {
+				flex-shrink: 0;
+				position: relative;
+				width: 40px;
+				height: 22px;
+				border-radius: 999px;
+				background: #d1d5db;
+				transition: background 0.2s;
+			}
+
+			.remember-switch::after {
+				content: "";
+				position: absolute;
+				top: 3px;
+				left: 3px;
+				width: 16px;
+				height: 16px;
+				border-radius: 50%;
+				background: #ffffff;
+				box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+				transition: transform 0.2s;
+			}
+
+			.remember-option input:checked + .remember-switch {
+				background: var(--primary);
+			}
+
+			.remember-option input:checked + .remember-switch::after {
+				transform: translateX(18px);
+			}
+
+			.remember-option input:focus-visible + .remember-switch {
+				box-shadow: 0 0 0 3px rgba(3, 86, 252, 0.2);
+			}
+
+			.remember-text {
+				display: flex;
+				flex-direction: column;
+				line-height: 1.3;
+			}
+
+			.remember-text strong {
+				font-size: 0.88rem;
+				font-weight: 600;
+				color: #374151;
+			}
+
+			.remember-text small {
+				font-size: 0.76rem;
+				color: #6b7280;
+				margin-top: 2px;
+			}
+
+			.login-box .login-btn {
 				width: 100%;
+				margin: 0;
 				padding: 0.8rem;
 				background: var(--primary);
 				color: white;
 				border: none;
-				border-radius: 6px;
+				border-radius: 8px;
 				font-size: 0.95rem;
 				font-weight: 600;
 				cursor: pointer;
 				transition: background 0.2s, transform 0.1s;
 			}
 
-			.login-btn:hover {
+			.login-box .login-btn:hover {
 				background: var(--primary-dark);
+				transform: none;
 			}
 
-			.login-btn:active {
+			.login-box .login-btn:active {
 				transform: translateY(1px);
 			}
 
-			.error {
+			.login-box .error {
 				background-color: #fff0f2;
 				color: var(--secondary);
 				border: 1px solid #fca5a5;
 				padding: 0.75rem;
-				border-radius: 6px;
-				margin-bottom: 1.25rem;
+				border-radius: 8px;
+				margin: 0 0 1.25rem;
 				text-align: center;
 				font-size: 0.88rem;
 			}
@@ -130,8 +267,7 @@
 			}
 
 			@media (max-width: 480px) {
-				.login-container { padding: 1rem; }
-				.login-box { padding: 1.5rem; }
+				.login-box { padding: 1.75rem 1.5rem; }
 				.login-box h2 { font-size: 1.4rem; }
 			}
 		</style>
@@ -139,11 +275,12 @@
 	<body>
 		<div class="login-container">
 			<div class="login-box">
+				<div class="login-brand-icon"><i class="fa-solid fa-file-invoice-dollar"></i></div>
 				<h2>Restu Production</h2>
 				<p class="login-sub">Masuk ke Panel E-Invoice</p>
 
 				<% if (error) { %>
-				<div class="error"><%= error %></div>
+				<div class="error" role="alert"><%= error %></div>
 				<% } %>
 
 				<form action="/auth/login" method="POST">
@@ -154,19 +291,51 @@
 							id="username"
 							name="username"
 							placeholder="Masukkan username"
+							value="<%= typeof username !== 'undefined' ? username : '' %>"
+							autocomplete="username"
 							required
 						/>
 					</div>
 
 					<div class="form-group">
 						<label for="password">Password</label>
-						<input
-							type="password"
-							id="password"
-							name="password"
-							placeholder="Masukkan password"
-							required
-						/>
+						<div class="password-wrapper">
+							<input
+								type="password"
+								id="password"
+								name="password"
+								placeholder="Masukkan password"
+								autocomplete="current-password"
+								required
+							/>
+							<button
+								type="button"
+								class="toggle-password"
+								id="togglePassword"
+								aria-label="Tampilkan password"
+								aria-pressed="false"
+								title="Tampilkan password"
+							>
+								<i class="fa-solid fa-eye" id="togglePasswordIcon" aria-hidden="true"></i>
+							</button>
+						</div>
+					</div>
+
+					<div class="remember-row">
+						<label class="remember-option" for="remember">
+							<input
+								type="checkbox"
+								id="remember"
+								name="remember"
+								value="1"
+								<%= typeof remember !== 'undefined' && remember ? 'checked' : '' %>
+							/>
+							<span class="remember-switch" aria-hidden="true"></span>
+							<span class="remember-text">
+								<strong>Ingat saya</strong>
+								<small>Tetap masuk di perangkat ini selama 30 hari</small>
+							</span>
+						</label>
 					</div>
 
 					<input type="hidden" name="return" value="<%= returnUrl %>" />
@@ -179,5 +348,27 @@
 				</div>
 			</div>
 		</div>
+
+		<script>
+			(function () {
+				const passwordInput = document.getElementById("password")
+				const toggleButton = document.getElementById("togglePassword")
+				const toggleIcon = document.getElementById("togglePasswordIcon")
+
+				if (passwordInput && toggleButton && toggleIcon) {
+					toggleButton.addEventListener("click", function () {
+						const willShow = passwordInput.type === "password"
+						passwordInput.type = willShow ? "text" : "password"
+						toggleIcon.className = willShow
+							? "fa-solid fa-eye-slash"
+							: "fa-solid fa-eye"
+						const label = willShow ? "Sembunyikan password" : "Tampilkan password"
+						toggleButton.setAttribute("aria-label", label)
+						toggleButton.setAttribute("aria-pressed", willShow ? "true" : "false")
+						toggleButton.title = label
+					})
+				}
+			})()
+		</script>
 	</body>
 </html>

@@ -10,7 +10,7 @@ const app = express()
 
 // Cache-buster aset statis. Naikkan ASSET_VERSION di .env setiap kali deploy
 // agar Cloudflare/browser tidak menyajikan CSS/JS lama.
-app.locals.assetVersion = process.env.ASSET_VERSION || "20261230-2"
+app.locals.assetVersion = process.env.ASSET_VERSION || "20261230-3"
 const userInvoiceRoutes = require("./routes/userInvoice")
 const adminInvoiceRoutes = require("./routes/adminInvoice")
 const bookingRoutes = require("./routes/booking")
@@ -20,6 +20,9 @@ const deliveryRoutes = require("./routes/delivery")
 const paymentRoutes = require("./routes/payment")
 const authRoutes = require("./routes/auth")
 const { checkAdminAuth } = require("./middleware/auth")
+const {
+	restoreFromRememberToken,
+} = require("./utils/rememberMe")
 
 app.use(bodyParser.urlencoded({ extended: true }))
 app.use(bodyParser.json())
@@ -31,9 +34,21 @@ app.use(
 	session({
 		secret: process.env.SESSION_SECRET || "secret_key",
 		resave: false,
-		saveUninitialized: true,
+		saveUninitialized: false,
+		rolling: true,
 	}),
 )
+
+// Pulihkan sesi admin dari cookie "Ingat saya" bila sesi browser sudah hilang
+// (misalnya browser ditutup atau server Node di-restart).
+app.use(async (req, res, next) => {
+	try {
+		await restoreFromRememberToken(req, res)
+	} catch (error) {
+		console.error("Gagal memulihkan sesi remember me:", error)
+	}
+	next()
+})
 
 // Routes
 app.use("/auth", authRoutes)

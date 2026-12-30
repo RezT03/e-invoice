@@ -1,9 +1,14 @@
 // Middleware untuk authentication admin
 
 const db = require("../db/connection")
+const { restoreFromRememberToken } = require("../utils/rememberMe")
 
 const checkAdminAuth = async (req, res, next) => {
-	if (req.session.admin) {
+	const isAuthenticated =
+		(req.session && req.session.admin) ||
+		(await restoreFromRememberToken(req, res))
+
+	if (isAuthenticated) {
 		try {
 			// Query data admin dari database berdasarkan adminId
 			const [adminData] = await db.execute(
@@ -15,6 +20,11 @@ const checkAdminAuth = async (req, res, next) => {
 				// Set data admin ke res.locals agar bisa diakses di view
 				res.locals.adminName = adminData[0].name
 				res.locals.admins = adminData[0]
+			} else {
+				// Admin tidak lagi ada di database: anggap tidak terautentikasi
+				return res.redirect(
+					`/auth/login?return=${encodeURIComponent(req.originalUrl)}`,
+				)
 			}
 		} catch (error) {
 			console.error("Error fetching admin data:", error)
@@ -26,8 +36,11 @@ const checkAdminAuth = async (req, res, next) => {
 	}
 }
 
-const isAdmin = (req, res, next) => {
-	if (req.session.admin) {
+const isAdmin = async (req, res, next) => {
+	if (
+		(req.session && req.session.admin) ||
+		(await restoreFromRememberToken(req, res))
+	) {
 		res.locals.isAdmin = true
 		next()
 	} else {
