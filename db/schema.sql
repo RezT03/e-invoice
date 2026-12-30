@@ -103,7 +103,6 @@ CREATE TABLE IF NOT EXISTS invoice_shares (
   recipient_phone_verified VARCHAR(20),
   accessed_at DATETIME,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  expires_at DATETIME,
   FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE,
   INDEX idx_share_token (share_token),
   INDEX idx_invoice_id (invoice_id)

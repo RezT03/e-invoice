@@ -1412,15 +1412,11 @@ exports.deleteInvoice = async (req, res) => {
 	}
 }
 
-// GENERATE SHARE LINK
+// GENERATE SHARE LINK (berlaku permanen, tanpa masa kedaluwarsa)
 exports.generateShareLink = async (req, res) => {
 	try {
 		const { uuid } = req.params
 		const shareToken = await generateUniqueShareToken()
-
-		// Set expiry ke 30 hari dari sekarang
-		const expiresAt = new Date()
-		expiresAt.setDate(expiresAt.getDate() + 30)
 
 		// Cek apakah sudah ada share untuk invoice ini
 		const [existing] = await db.execute(
@@ -1431,17 +1427,17 @@ exports.generateShareLink = async (req, res) => {
 		if (existing.length > 0) {
 			// Update existing share
 			await db.execute(
-				`UPDATE invoice_shares 
-				 SET share_token = ?, expires_at = ?, accessed_at = NULL, created_at = NOW() 
+				`UPDATE invoice_shares
+				 SET share_token = ?, accessed_at = NULL, created_at = NOW()
 				 WHERE invoice_id = ?`,
-				[shareToken, expiresAt, uuid],
+				[shareToken, uuid],
 			)
 		} else {
 			// Insert new share
 			await db.execute(
-				`INSERT INTO invoice_shares (invoice_id, share_token, expires_at, created_at) 
-				 VALUES (?, ?, ?, NOW())`,
-				[uuid, shareToken, expiresAt],
+				`INSERT INTO invoice_shares (invoice_id, share_token, created_at)
+				 VALUES (?, ?, NOW())`,
+				[uuid, shareToken],
 			)
 		}
 
@@ -1469,14 +1465,13 @@ exports.downloadPDF = async (req, res) => {
 		let shareToken = checkShare.length > 0 ? checkShare[0].share_token : null
 
 		if (!shareToken) {
-			// Generate share token jika tidak ada
+			// Generate share token jika tidak ada (tanpa masa kedaluwarsa)
 			shareToken = await generateUniqueShareToken()
-			const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) // 30 hari
 
 			await db.execute(
-				`INSERT INTO invoice_shares (invoice_id, share_token, expires_at, created_at) 
-				 VALUES (?, ?, ?, NOW())`,
-				[uuid, shareToken, expiresAt],
+				`INSERT INTO invoice_shares (invoice_id, share_token, created_at)
+				 VALUES (?, ?, NOW())`,
+				[uuid, shareToken],
 			)
 			console.log(`[OK] Auto-generated share_token for invoice ${uuid}`)
 		}

@@ -109,30 +109,30 @@ exports.viewSharedInvoice = async (req, res) => {
 	try {
 		const { shareToken } = req.params
 
-		// Cari invoice dengan share token
+		// Cari invoice dengan share token (tanpa masa kedaluwarsa; kolom expires_at sudah dihapus)
 		const [shares] = await db.execute(
 			`
-      SELECT s.*, i.*, 
-             c.name AS company_name, 
-             c.address AS company_address, 
+      SELECT i.*,
+             c.name AS company_name,
+             c.address AS company_address,
              c.phone AS company_phone,
              c.logo_path,
-             c.bank_account_name, 
-             c.bank_account_number, 
+             c.bank_account_name,
+             c.bank_account_number,
              c.bank_name,
              m.invoice_number AS merged_into_number
       FROM invoice_shares s
       JOIN invoices i ON s.invoice_id = i.id
       JOIN companies c ON i.company_id = c.id
       LEFT JOIN invoices m ON m.id = i.merged_into_id
-      WHERE s.share_token = ? AND (s.expires_at IS NULL OR s.expires_at > NOW())
+      WHERE s.share_token = ?
     `,
 			[shareToken],
 		)
 
 		if (shares.length === 0) {
 			return res.status(404).render("pages/error", {
-				message: "Shared link tidak valid atau telah kadaluarsa",
+				message: "Shared link tidak valid",
 			})
 		}
 
@@ -186,7 +186,7 @@ exports.downloadPDF = async (req, res) => {
       FROM invoice_shares s
       JOIN invoices i ON s.invoice_id = i.id
       JOIN companies c ON i.company_id = c.id
-      WHERE s.share_token = ? AND (s.expires_at IS NULL OR s.expires_at > NOW())
+      WHERE s.share_token = ?
     `,
 			[shareToken],
 		)
@@ -194,7 +194,7 @@ exports.downloadPDF = async (req, res) => {
 		if (shares.length === 0) {
 			return res
 				.status(404)
-				.send("Invoice tidak ditemukan atau link sudah kadaluarsa")
+				.send("Invoice tidak ditemukan")
 		}
 
 		const invoice = shares[0]
